@@ -1,0 +1,39 @@
+[package]
+name = "pluck"
+version = "0.0.0"
+description = "Free and open-source. It just works."
+authors = ["X"]
+license = "AGPL-3.0"
+repository = "https://github.com/nozsh/pluck"
+edition = "2024"
+# rust-version = "1.92"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.1", features = [] }
+
+[dependencies]
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
+tauri = { version = "2.13.1", features = [] }
+tauri-plugin-log = "2"
+reqwest = "0.13.5"
+tokio = { version = "1.54.2", features = ["fs", "io-util", "rt"] }
+zip = "9.9.0"
+flate2 = "1.1.11"
+tar = "0.4.46"
+toml = "1.2.3"
+tauri-plugin-window-state = "2.5.1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2.191"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+winreg = "0.56.0"

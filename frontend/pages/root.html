@@ -1,0 +1,58 @@
+<!-- шаблон главной страницы: вкладки ленты, списка "Смотрю" и "Просмотрено" (root.js) -->
+<section data-page="root" class="">
+  <header class="root-page__bar bp-tabs bp-px-5" data-section="page-header">
+    <div class="bp-cluster bp-gap-4">
+      <!-- переключатель вкладок; активная вкладка запоминается в store.rootTab -->
+      <nav class="title-tabs bp-tab-list" data-role="tabs" role="tablist">
+        <button id="root-tab-feed" class="title-tabs__btn bp-tab bp-upper" type="button" role="tab" data-tab="feed" aria-selected="true">
+          Лента
+        </button>
+        <button
+          id="root-tab-watching"
+          class="title-tabs__btn bp-tab bp-upper"
+          type="button"
+          role="tab"
+          data-tab="watching"
+          aria-selected="false"
+        >
+          Смотрю
+        </button>
+        <button
+          id="root-tab-viewed"
+          class="title-tabs__btn bp-tab bp-upper"
+          type="button"
+          role="tab"
+          data-tab="viewed"
+          aria-selected="false"
+        >
+          Просмотрено
+        </button>
+      </nav>
+    </div>
+
+    <div data-role="actions">
+      <!-- принудительно обновляет данные активной вкладки, сбрасывая кеш store.js -->
+      <button id="btn-root-refresh" class="bp-btn bp-btn--sm bp-meta bp-tabular" type="button">Обновить</button>
+    </div>
+  </header>
+
+  <div class="bp-p-5">
+    <!-- лента TMDB по секциям из get_home_feed -->
+    <div id="root-panel-feed" class="root-panel" data-panel="feed">
+      <div id="root-status" class="bp-callout bp-mb-4" data-status="idle" hidden></div>
+      <div id="home-feed" class="bp-stack bp-gap-6" data-role="feed"></div>
+    </div>
+
+    <!-- список незавершенных просмотров из get_watching_list -->
+    <div id="root-panel-watching" class="root-panel" data-panel="watching" hidden>
+      <div id="watching-status" class="bp-callout bp-mb-4" data-status="idle" hidden></div>
+      <div id="watching-list" class="media-list watching-list grid" data-role="watching"></div>
+    </div>
+
+    <!-- список завершенных просмотров из get_viewed_list -->
+    <div id="root-panel-viewed" class="root-panel" data-panel="viewed" hidden>
+      <div id="viewed-status" class="bp-callout bp-mb-4" data-status="idle" hidden></div>
+      <div id="viewed-list" class="media-list viewed-list grid" data-role="viewed"></div>
+    </div>
+  </div>
+</section>

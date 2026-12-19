@@ -1,0 +1,76 @@
+{
+  "listen": {
+    "version": true,
+    "ip": "127.0.0.1",
+    "port": 19118,
+    "scheme": "http",
+    "localhost": "127.0.0.1"
+  },
+  "BaseModule": {
+    "SkipModules": [
+      "Catalog",
+      "DLNA",
+      "JacRed",
+      "PidTor",
+      "TorrServer",
+      "Tracks",
+      "Transcoding",
+      "WebLog",
+      "GStreamer",
+      "ForkPlayerXML",
+      "LampacApk",
+      "Corseu",
+      "Potok",
+      "MsxNative",
+      "NativeAppleTV",
+      "NextHUB",
+      "Kit",
+      "OnlinePaid",
+      "OnlineUKR",
+      "OnlineGEO",
+      "Adult",
+      "CacheMedia",
+      "SISI",
+      "ProxyLimiter",
+      "Zetflix",
+      "ZetflixDB",
+      "AiLiberty",
+      "Collaps",
+      "Aladin",
+      "Redheadsound"
+    ]
+  },
+  "chromium": {
+    "enable": false,
+    "executablePath": "/usr/bin/chromium"
+  },
+  "FlixCDN": {
+    "enable": false
+  },
+  "openstat": {
+    "enable": false
+  },
+  "online": {
+    "name": "Lampac NextGen",
+    "spiderName": "Lampac NextGen",
+    "version": true,
+    "btn_priority_forced": true
+  },
+  "sisi": {
+    "lgbt": false,
+    "spider": false,
+    "NextHUB": false,
+    "history": {
+      "enable": false
+    }
+  },
+  "proxy": {
+    "list": ["socks5://127.0.0.1:10808"]
+  },
+  "globalproxy": [
+    {
+      "pattern": "(themoviedb|tmdb)\\.org",
+      "list": ["socks5://127.0.0.1:10808"]
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+name: build
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        if: github.ref_type == 'tag'
+      - name: Check version matches tag
+        if: github.ref_type == 'tag'
+        run: |
+          python3 - <<'EOF'
+          import os, sys, tomllib
+
+          with open("src-tauri/Cargo.toml", "rb") as f:
+              v = tomllib.load(f)["package"]["version"]
+
+          if isinstance(v, dict) and v.get("workspace"):
+              with open("Cargo.toml", "rb") as f:
+                  v = tomllib.load(f)["workspace"]["package"]["version"]
+
+          tag = os.environ["VERSION"]
+          if f"v{v}" != tag:
+              sys.exit(f"Tag {tag} != Cargo.toml {v}")
+          EOF
+
+  linux:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+      - name: Deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev
+      - uses: taiki-e/install-action@cargo-binstall
+      - name: Install tauri-cli
+        run: cargo binstall tauri-cli --version "^2.0.0" --no-confirm
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build
+        run: cargo tauri build --no-bundle -- --locked
+      - name: Package
+        run: |
+          mkdir -p dist/pluck
+          cp src-tauri/target/release/pluck dist/pluck/
+          tar czf "pluck-$VERSION-linux-x64.tar.gz" -C dist pluck
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: pluck-*-linux-x64.tar.gz
+          retention-days: 3
+          if-no-files-found: error
+
+  windows:
+    needs: check
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+      - uses: taiki-e/install-action@cargo-binstall
+      - name: Install tauri-cli
+        run: cargo binstall tauri-cli --version "^2.0.0" --no-confirm
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build
+        run: cargo tauri build --no-bundle -- --locked
+      - name: Package
+        run: |
+          mkdir dist/pluck
+          copy src-tauri/target/release/pluck.exe dist/pluck/
+          Compress-Archive -Path dist/pluck -DestinationPath "pluck-$env:VERSION-windows-x64.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: pluck-*-windows-x64.zip
+          retention-days: 3
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - name: Create release
+        run: gh release create "$VERSION" out/* --repo "$GITHUB_REPOSITORY" --title "$VERSION" --generate-notes --draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,86 @@
+html {
+  scroll-padding-top: 4rem;
+}
+
+/* hero */
+.landing-hero {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  text-align: center;
+  padding-top: clamp(2.5rem, 7vw, 4.5rem);
+  padding-bottom: clamp(2.5rem, 7vw, 4.5rem);
+  overflow: hidden;
+}
+
+/* точечная сетка на фоне, растворяется к краям */
+.landing-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(var(--bp-grid-dot) 1px, transparent 1px);
+  background-size: 18px 18px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 65% at 50% 35%, #000 0%, transparent 78%);
+  mask-image: radial-gradient(ellipse 70% 65% at 50% 35%, #000 0%, transparent 78%);
+  pointer-events: none;
+}
+
+.landing-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+#app-ver-link {
+  text-decoration: none;
+}
+
+#app-ver-link:hover {
+  text-decoration: underline;
+}
+
+.landing-hero__logo {
+  width: 72px;
+  height: 72px;
+  border: 1px solid var(--bp-border-strong);
+}
+
+.landing-hero h1 {
+  font-size: clamp(2.4rem, 6vw, 3.75rem);
+  letter-spacing: -0.045em;
+}
+
+/* кнопки скачивания */
+.landing-downloads {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--bp-space-3);
+  width: 100%;
+  max-width: 560px;
+}
+
+.landing-dl {
+  flex: 0 1 180px;
+  min-width: 0;
+}
+
+/* подвал */
+.landing-footer {
+  text-align: center;
+  background-color: var(--bp-bg);
+}
+
+.landing-footer a {
+  color: var(--bp-text-muted);
+}
+
+.landing-footer a:hover {
+  color: var(--bp-text-strong);
+}
+
+@media (max-width: 520px) {
+  .landing-dl {
+    flex-basis: 100%;
+  }
+}

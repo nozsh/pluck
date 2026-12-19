@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="darkreader-lock" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://pluck.nzsh.cc/about" />
+
+    <title>Pluck - About</title>
+    <meta name="description" content="Pluck — free and open-source. It just works." />
+
+    <!-- OG META -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Pluck" />
+    <meta property="og:description" content="— free and open-source. It just works." />
+
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Pluck" />
+    <meta name="twitter:description" content="— free and open-source. It just works." />
+    <!-- OG META -->
+
+    <!-- ICONS -->
+    <link rel="icon" href="img/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32x32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="img/apple-touch-icon.png" />
+    <!-- ICONS -->
+
+    <link rel="stylesheet" href="./css/monochrome.css?v=__BUILD__" />
+    <link rel="stylesheet" href="./css/landing.css?v=__BUILD__" />
+
+    <style>
+      .md-content > h1:first-child {
+        display: none;
+      }
+      .md-content :is(ol, ul) {
+        padding-left: 2.5em;
+      }
+    </style>
+  </head>
+  <body class="bp-page">
+    <header class="bp-topbar bp-topbar--sticky" data-section="topbar">
+      <div class="bp-container bp-container--flush bp-flex bp-between bp-gap-3">
+        <div class="bp-cluster bp-gap-4">
+          <a href="#" class="bp-brand">
+            <span>Pluck</span>
+          </a>
+        </div>
+
+        <div class="bp-flex bp-align-stretch bp-gap-2">
+          <a class="bp-btn bp-btn--sm bp-upper" href="./">Глав.</a>
+          <a
+            href="https://github.com/nozsh/pluck"
+            target="_blank"
+            rel="noopener"
+            class="bp-btn bp-btn--sm bp-btn--icon"
+            title="GitHub"
+            aria-label="Перейти в репозиторий на GitHub"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"
+              />
+            </svg>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="bp-grow bp-rails">
+      <div class="bp-rails-inner">
+        <section id="md-root" class="md-content bp-section bp-stack">
+          <noscript><a href="https://github.com/nozsh/pluck/blob/main/README.md">README.md</a></noscript>
+          <div class="bp-hatch" style="height: calc(50dvh); min-height: 0; overflow: hidden"></div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="bp-footer landing-footer bp-center">
+      <span>
+        Free &amp; Open Source ·
+        <a href="https://github.com/nozsh/pluck/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0</a>
+      </span>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+    <script>
+      const REPO = "nozsh/pluck",
+        BRANCH = "main";
+      const RAW = `https://raw.githubusercontent.com/${REPO}/${BRANCH}/`;
+      const BLOB = `https://github.com/${REPO}/blob/${BRANCH}/`;
+
+      const MDROOT = document.getElementById("md-root");
+
+      let seen = {};
+      const slug = (s) => {
+        const base = s
+          .toLowerCase()
+          .trim()
+          .replace(/[^\p{L}\p{N}\s-]/gu, "")
+          .replace(/\s/g, "-");
+        const n = (seen[base] = (seen[base] ?? -1) + 1);
+        return n ? `${base}-${n}` : base;
+      };
+
+      marked.use({
+        renderer: {
+          heading(text, level, raw) {
+            return `<h${level} id="${slug(raw)}">${text}</h${level}>\n`;
+          },
+        },
+      });
+
+      const isAbs = (h) => /^([a-z][a-z0-9+.-]*:|#|\/\/)/i.test(h);
+
+      const fix = (url, base) => {
+        if (!url || isAbs(url)) return url;
+        if (url.startsWith("/")) return "https://github.com" + url;
+        return base + url.replace(/^\.\//, "");
+      };
+
+      const render = (md) => {
+        seen = {};
+        const tpl = document.createElement("template");
+        tpl.innerHTML = marked.parse(md);
+
+        tpl.content
+          .querySelectorAll("img[src], source[src], video[src]")
+          .forEach((e) => e.setAttribute("src", fix(e.getAttribute("src"), RAW)));
+
+        tpl.content.querySelectorAll("img[srcset], source[srcset]").forEach((e) =>
+          e.setAttribute(
+            "srcset",
+            e
+              .getAttribute("srcset")
+              .split(",")
+              .map((s) => {
+                const [u, ...rest] = s.trim().split(/\s+/);
+                return [fix(u, RAW), ...rest].join(" ");
+              })
+              .join(", "),
+          ),
+        );
+
+        tpl.content.querySelectorAll("a[href]").forEach((a) => a.setAttribute("href", fix(a.getAttribute("href"), BLOB)));
+
+        MDROOT.replaceChildren(tpl.content);
+      };
+
+      fetch(RAW + "README.md")
+        .then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
+        .then((md) => {
+          render(md);
+          if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+        })
+        .catch((e) => (MDROOT.textContent = "Не удалось загрузить README (" + e + ")"));
+    </script>
+  </body>
+</html>

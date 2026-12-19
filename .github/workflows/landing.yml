@@ -1,0 +1,55 @@
+name: Deploy Landing to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "landing/**"
+      - "frontend/css/monochrome.css"
+      - ".github/workflows/landing.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Assemble site
+        run: |
+          BUILD_TIME=${GITHUB_SHA::7}
+          mkdir -p _site/css
+          cp -r landing/. _site/
+          cp frontend/css/monochrome.css _site/css/monochrome.css
+          # sed -i "s|\.\./frontend/css/monochrome\.css|css/monochrome.css|g" _site/*.html
+          sed -i "s|__BUILD__|${BUILD_TIME}|g" _site/*.html
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: "_site"
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

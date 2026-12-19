@@ -1,0 +1,120 @@
+<!-- шаблон страницы CONFIG: редактор config/init.conf и управление data/ (config.js) -->
+<section class="config-page" data-page="config">
+  <header class="config-page__bar bp-tabs bp-px-5 bp-py-2" data-section="page-header">
+    <div class="bp-cluster bp-gap-3">
+      <h1 class="bp-m-0 bp-mono bp-upper" style="font-size: 0.95rem; letter-spacing: 0.08em">Конфиг // init.conf</h1>
+      <span id="config-meta" class="bp-meta" data-role="meta">config/init.conf</span>
+    </div>
+
+    <!-- действия редактора: форматирование, перечитывание и сохранение с перезапуском Lampac -->
+    <div class="bp-cluster bp-gap-2" data-role="actions">
+      <button id="btn-config-format" class="bp-btn bp-btn--sm" type="button">Форматировать</button>
+      <button id="btn-config-reload" class="bp-btn bp-btn--sm" type="button">Перечитать</button>
+      <button id="btn-config-save" class="bp-btn bp-btn--sm bp-btn--primary" type="button" disabled>Сохранить и перезапустить</button>
+    </div>
+  </header>
+
+  <div class="bp-p-5 bp-stack">
+    <!-- результат валидации JSON и статус операций сохранения/очистки -->
+    <div id="config-validation" class="config-validation bp-callout" data-status="ok"></div>
+    <div id="config-status" class="bp-callout" data-status="idle" hidden></div>
+
+    <!-- подсветка синтаксиса под textarea: оба слоя синхронизированы по скроллу в config.js -->
+    <div class="json-editor bp-panel" id="json-editor">
+      <div class="json-editor__surface">
+        <pre class="json-editor__highlight" id="config-highlight" aria-hidden="true"><code id="config-code"></code></pre>
+        <textarea
+          id="config-textarea"
+          class="json-editor__input"
+          wrap="off"
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          aria-label="Редактор init.conf"
+        ></textarea>
+      </div>
+    </div>
+
+    <!-- статистика и очистка областей data/ через get_data_stats и clear_lampac_data -->
+    <section class="config-danger bp-panel" data-section="data-management">
+      <header class="bp-panel-head">
+        <h2 class="bp-panel-title bp-m-0" style="font-size: 0.78rem">DATA // ХРАНИЛИЩЕ LAMPAC</h2>
+        <span id="data-stats-meta" class="bp-muted bp-tabular">—</span>
+      </header>
+
+      <div class="bp-panel-body">
+        <div id="data-status" class="bp-callout" data-status="idle" hidden></div>
+
+        <div class="bp-split">
+          <article class="bp-frame bp-frame--elevated bp-col bp-between bp-align-start">
+            <div class="bp-col bp-gap-2">
+              <h3 class="bp-m-0" style="font-size: 1rem">Кэш (data/cache)</h3>
+              <p class="bp-muted">Временные ответы TMDB и балансеров. Безопасно очищать — восстановится сам.</p>
+              <p id="data-stat-cache" class="bp-strong bp-tabular bp-mono bp-m-0">—</p>
+            </div>
+            <button class="bp-btn bp-btn--sm" type="button" data-clear-scope="cache">Очистить cache</button>
+          </article>
+
+          <article class="bp-frame bp-frame--elevated bp-col bp-between bp-align-start">
+            <div class="bp-col bp-gap-2">
+              <h3 class="bp-m-0" style="font-size: 1rem">База данных (data/database)</h3>
+              <p class="bp-muted">Тайминги TimeCode, «Смотрю сейчас» и «Просмотрено».</p>
+              <p id="data-stat-db" class="bp-strong bp-tabular bp-mono bp-m-0">—</p>
+            </div>
+            <button class="bp-btn bp-btn--sm bp-btn--danger" type="button" data-clear-scope="database">Удалить БД</button>
+          </article>
+
+          <article class="bp-frame bp-frame--elevated bp-col bp-between bp-align-start">
+            <div class="bp-col bp-gap-2">
+              <h3 class="bp-m-0" style="font-size: 1rem">Все данные (data/)</h3>
+              <p class="bp-muted">Полная очистка cache, database и всех прочих файлов в data/. Конфиг init.conf не затрагивается.</p>
+              <p id="data-stat-all" class="bp-strong bp-tabular bp-mono bp-m-0">—</p>
+            </div>
+            <button class="bp-btn bp-btn--sm bp-btn--danger" type="button" data-clear-scope="all">Удалить все из data/</button>
+          </article>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- первый шаг двойного подтверждения: описание выбранной области очистки -->
+  <dialog id="confirm-modal-1" class="bp-dialog--sm config-confirm-modal">
+    <div class="bp-panel" style="border: 0">
+      <header class="bp-panel-head">
+        <h3 id="confirm-1-title" class="bp-panel-title bp-m-0" style="font-size: 0.78rem">Подтверждение удаления</h3>
+        <button type="button" class="bp-btn bp-btn--sm bp-btn--icon" data-cancel-confirm aria-label="Закрыть">✕</button>
+      </header>
+      <div class="bp-panel-body">
+        <p id="confirm-1-text"></p>
+        <p class="bp-muted">Сервер Lampac будет остановлен, данные удалены, после чего сервер запустится снова.</p>
+      </div>
+      <footer class="bp-panel-foot">
+        <div class="bp-flex bp-end bp-w-full bp-gap-2">
+          <button type="button" class="bp-btn bp-btn--sm" data-cancel-confirm>Отмена</button>
+          <button id="btn-confirm-1-next" type="button" class="bp-btn bp-btn--sm bp-btn--danger">Продолжить →</button>
+        </div>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- второй шаг подтверждения с предупреждением о необратимости удаления -->
+  <dialog id="confirm-modal-2" class="bp-dialog--sm config-confirm-modal">
+    <div class="bp-panel" style="border: 0">
+      <header class="bp-panel-head">
+        <h3 id="confirm-2-title" class="bp-panel-title bp-m-0" style="font-size: 0.78rem">Финальное подтверждение</h3>
+        <button type="button" class="bp-btn bp-btn--sm bp-btn--icon" data-cancel-confirm aria-label="Закрыть">✕</button>
+      </header>
+      <div class="bp-panel-body">
+        <p id="confirm-2-text"></p>
+        <p class="bp-muted"><strong>Это действие необратимо.</strong></p>
+      </div>
+      <footer class="bp-panel-foot">
+        <div class="bp-flex bp-end bp-w-full bp-gap-2">
+          <button type="button" class="bp-btn bp-btn--sm" data-cancel-confirm>Отмена</button>
+          <button id="btn-confirm-2-exec" type="button" class="bp-btn bp-btn--sm bp-btn--danger">Да, удалить навсегда</button>
+        </div>
+      </footer>
+    </div>
+  </dialog>
+</section>

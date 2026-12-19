@@ -1,0 +1,549 @@
+// сборка Tauri-приложения Pluck: регистрация общего состояния, IPC-команд для фронтенда (frontend/js)
+// и связывание модулей runtime, server, tmdb, sync, video, config, updater и vlc
+
+mod config;
+mod runtime;
+mod server;
+mod sync;
+mod tmdb;
+mod updater;
+mod video;
+mod vlc;
+
+use serde::Serialize;
+use tauri::{Emitter, Manager, RunEvent};
+
+// снимок состояния рантайма и сервера для get_runtime_status (статус-бейдж и страница обновлений в store.js)
+#[derive(Debug, Serialize)]
+struct RuntimeStatus {
+    dotnet: runtime::ComponentState,
+    lampac: runtime::ComponentState,
+    max_versions: usize,
+    server_phase: server::ServerPhase,
+    app_version: String,
+}
+
+// объединенный ответ check_updates: обновления .NET/Lampac (runtime.rs) и самого приложения (updater.rs)
+#[derive(Debug, Serialize)]
+struct FullUpdatesReport {
+    #[serde(flatten)]
+    runtime: runtime::UpdatesReport,
+    app: updater::AppUpdateInfo,
+}
+
+// оборачивает обновление или откат .NET/Lampac: если активная версия изменилась, сбрасывает кеш ключа TMDB
+// и перезапускает запущенный Lampac, либо переносит симлинки на новую версию при остановленном сервере
+async fn run_and_restart<F, Fut>(
+    app: tauri::AppHandle,
+    server_state: &server::LampacState,
+    tmdb_state: &tmdb::TmdbState,
+    op: F,
+) -> Result<String, String>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<String, String>>,
+{
+    let before = runtime::load_state().ok();
+    let mut msg = op().await?;
+    let after = runtime::load_state().ok();
+
+    let changed = match (before, after) {
+        (Some(b), Some(a)) => {
+            b.dotnet.current != a.dotnet.current || b.lampac.current != a.lampac.current
+        }
+        _ => true,
+    };
+
+    if changed {
+        tmdb_state.clear_key_cache();
+        if server_state.is_active() {
+            let _ = server_state.stop(Some(&app));
+            let start_msg = server_state.start(app)?;
+            msg.push_str(&format!(" | Перезапущен: {start_msg}"));
+        } else {
+            runtime::sync_active_lampac_links_from_state()?;
+        }
+    }
+
+    Ok(msg)
+}
+
+/// возвращает текущие версии .NET/Lampac, лимит версий, фазу сервера и версию приложения (store.js)
+#[tauri::command]
+fn get_runtime_status(
+    state: tauri::State<'_, server::LampacState>,
+) -> Result<RuntimeStatus, String> {
+    let rs = runtime::load_state()?;
+    Ok(RuntimeStatus {
+        dotnet: rs.dotnet,
+        lampac: rs.lampac,
+        max_versions: runtime::MAX_STORED_VERSIONS,
+        server_phase: state.phase(),
+        app_version: updater::current_version().to_string(),
+    })
+}
+
+/// параллельно проверяет обновления .NET/Lampac и приложения; результат кешируется store.js для страницы обновлений
+#[tauri::command]
+async fn check_updates() -> Result<FullUpdatesReport, String> {
+    let app_task = tokio::task::spawn(updater::check_app_update());
+    let runtime = runtime::check_updates().await?;
+    let app = app_task
+        .await
+        .map_err(|e| format!("Ошибка проверки обновления приложения: {e}"))?;
+    Ok(FullUpdatesReport { runtime, app })
+}
+
+/// скачивает и применяет обновление Pluck: останавливает Lampac, подменяет бинарник и перезапускает приложение
+#[tauri::command]
+async fn update_app(
+    app: tauri::AppHandle,
+    server_state: tauri::State<'_, server::LampacState>,
+) -> Result<String, String> {
+    let app_cb = app.clone();
+    // прогресс скачивания и распаковки уходит во фронтенд событием runtime-progress
+    let prepared = updater::prepare_app_update(move |ev| {
+        let _ = app_cb.emit("runtime-progress", ev);
+    })
+    .await?;
+
+    let Some(prepared) = prepared else {
+        return Ok(format!(
+            "Уже установлена актуальная версия {}",
+            updater::current_version()
+        ));
+    };
+
+    let _ = app.emit(
+        "runtime-progress",
+        updater::installing_progress(&prepared.version),
+    );
+
+    // при обновлении останавливаем Lampac, чтобы подменить бинарник без блокировки файлов
+    let was_active = server_state.is_active();
+    if was_active {
+        let _ = server_state.stop(Some(&app));
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
+
+    let version = prepared.version.clone();
+    let exe_path = match updater::apply_prepared_update(prepared) {
+        Ok(path) => path,
+        Err(err) => {
+            if was_active {
+                let _ = server_state.start(app);
+            }
+            return Err(err);
+        }
+    };
+
+    let app_exit = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // выходим после короткой задержки, чтобы новый процесс успел стартовать
+        tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+        if let Err(err) = updater::spawn_restarted(&exe_path) {
+            eprintln!("[updater] не удалось перезапустить приложение: {err}");
+            return;
+        }
+        app_exit.exit(0);
+    });
+
+    Ok(format!("Обновлено до {version}, перезапуск..."))
+}
+
+/// отдает буфер последних логов Lampac для первичного наполнения консоли в store.js
+#[tauri::command]
+fn get_server_logs(state: tauri::State<'_, server::LampacState>) -> Vec<String> {
+    state.recent_logs()
+}
+
+/// устанавливает или обновляет .NET 10 и перезапускает Lampac при смене версии (страница update.js)
+#[tauri::command]
+async fn update_dotnet(
+    app: tauri::AppHandle,
+    server_state: tauri::State<'_, server::LampacState>,
+    tmdb_state: tauri::State<'_, tmdb::TmdbState>,
+) -> Result<String, String> {
+    let app_cb = app.clone();
+    run_and_restart(app, server_state.inner(), tmdb_state.inner(), move || {
+        runtime::update_dotnet(move |ev| {
+            let _ = app_cb.emit("runtime-progress", ev);
+        })
+    })
+    .await
+}
+
+/// откатывает .NET к предыдущей версии и перезапускает Lampac (страница update.js)
+#[tauri::command]
+async fn downgrade_dotnet(
+    app: tauri::AppHandle,
+    server_state: tauri::State<'_, server::LampacState>,
+    tmdb_state: tauri::State<'_, tmdb::TmdbState>,
+) -> Result<String, String> {
+    let app_cb = app.clone();
+    run_and_restart(app, server_state.inner(), tmdb_state.inner(), move || {
+        runtime::downgrade_dotnet(move |ev| {
+            let _ = app_cb.emit("runtime-progress", ev);
+        })
+    })
+    .await
+}
+
+/// обновляет Lampac до последнего релиза GitHub и перезапускает сервер (страница update.js)
+#[tauri::command]
+async fn update_lampac(
+    app: tauri::AppHandle,
+    server_state: tauri::State<'_, server::LampacState>,
+    tmdb_state: tauri::State<'_, tmdb::TmdbState>,
+) -> Result<String, String> {
+    let app_cb = app.clone();
+    run_and_restart(app, server_state.inner(), tmdb_state.inner(), move || {
+        runtime::update_lampac(move |ev| {
+            let _ = app_cb.emit("runtime-progress", ev);
+        })
+    })
+    .await
+}
+
+/// откатывает Lampac к предыдущей версии и перезапускает сервер (страница update.js)
+#[tauri::command]
+async fn downgrade_lampac(
+    app: tauri::AppHandle,
+    server_state: tauri::State<'_, server::LampacState>,
+    tmdb_state: tauri::State<'_, tmdb::TmdbState>,
+) -> Result<String, String> {
+    let app_cb = app.clone();
+    run_and_restart(app, server_state.inner(), tmdb_state.inner(), move || {
+        runtime::downgrade_lampac(move |ev| {
+            let _ = app_cb.emit("runtime-progress", ev);
+        })
+    })
+    .await
+}
+
+/// запускает процесс Lampac через server.rs (кнопка старта на update.js)
+#[tauri::command]
+fn start_lampac(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, server::LampacState>,
+) -> Result<String, String> {
+    state.start(app)
+}
+
+/// останавливает процесс Lampac (кнопка остановки на update.js)
+#[tauri::command]
+fn stop_lampac(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, server::LampacState>,
+) -> Result<String, String> {
+    state.stop(Some(&app))
+}
+
+/// возвращает подборки TMDB для главной страницы; требует запущенный Lampac
+#[tauri::command]
+async fn get_home_feed(
+    server_state: tauri::State<'_, server::LampacState>,
+    tmdb_state: tauri::State<'_, tmdb::TmdbState>,
+) -> Result<tmdb::HomeFeed, String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    tmdb_state.fetch_home_feed().await
+}
+
+/// загружает метаданные фильма или сериала для страницы title.js
+#[tauri::command]
+async fn get_media_details(
+    media_type: String,
+    id: u64,
+    server_state: tauri::State<'_, server::LampacState>,
+    tmdb_state: tauri::State<'_, tmdb::TmdbState>,
+) -> Result<tmdb::MediaDetails, String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    tmdb_state.fetch_media_details(&media_type, id).await
+}
+
+/// собирает озвучки и источники видео по всем балансерам Lampac для video-tab.js и player.js
+#[tauri::command]
+async fn get_video_sources(
+    query: video::VideoQuery,
+    server_state: tauri::State<'_, server::LampacState>,
+) -> Result<video::VideoFeed, String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    video::fetch_video_sources(query).await
+}
+
+/// разрешает выбранный источник в конкретный поток (play/call/voice) для player.js
+#[tauri::command]
+async fn resolve_video_stream(
+    method: String,
+    url: String,
+    episode: Option<u32>,
+    qualities: Vec<video::QualityOption>,
+    subtitles: Vec<video::SubtitleOption>,
+    subtitles_call: Option<String>,
+) -> Result<video::ResolvedStream, String> {
+    video::resolve_video_stream(method, url, episode, qualities, subtitles, subtitles_call).await
+}
+
+/// определяет HLS или прямой поток по ответу сервера без Range-запроса (player.js)
+#[tauri::command]
+async fn probe_stream(url: String) -> video::StreamProbe {
+    video::probe_stream(url).await
+}
+
+/// скачивает внешние субтитры и конвертирует их в WebVTT для subtitles.js
+#[tauri::command]
+async fn fetch_subtitle_vtt(url: String) -> Result<String, String> {
+    video::fetch_subtitle_vtt(url).await
+}
+
+/// возвращает список "Смотрю" из хранилища Lampac для store.js
+#[tauri::command]
+async fn get_watching_list(
+    server_state: tauri::State<'_, server::LampacState>,
+    sync_state: tauri::State<'_, sync::SyncState>,
+) -> Result<Vec<sync::WatchingItem>, String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    sync_state.get_watching_list().await
+}
+
+/// возвращает прогресс, статус просмотра и таймкоды тайтла для title.js
+#[tauri::command]
+async fn get_title_sync(
+    media_type: String,
+    id: u64,
+    server_state: tauri::State<'_, server::LampacState>,
+    sync_state: tauri::State<'_, sync::SyncState>,
+) -> Result<sync::TitleSyncState, String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    sync_state.get_title_sync(&media_type, id).await
+}
+
+/// сохраняет позицию просмотра и обновляет списки просмотра; используется progress.js и vlc-bridge.js
+#[tauri::command]
+async fn commit_watch_progress(
+    payload: sync::WatchProgressPayload,
+    server_state: tauri::State<'_, server::LampacState>,
+    sync_state: tauri::State<'_, sync::SyncState>,
+) -> Result<sync::TitleSyncState, String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    sync_state.commit_watch_progress(payload).await
+}
+
+/// возвращает список "Просмотрено" для store.js
+#[tauri::command]
+async fn get_viewed_list(
+    server_state: tauri::State<'_, server::LampacState>,
+    sync_state: tauri::State<'_, sync::SyncState>,
+) -> Result<Vec<sync::ViewedItem>, String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    sync_state.get_viewed_list().await
+}
+
+/// помечает тайтл просмотренным и убирает из списка "Смотрю" (root.js, title.js)
+#[tauri::command]
+async fn mark_title_viewed(
+    payload: sync::MarkViewedPayload,
+    server_state: tauri::State<'_, server::LampacState>,
+    sync_state: tauri::State<'_, sync::SyncState>,
+) -> Result<(), String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    sync_state.mark_viewed(payload).await
+}
+
+/// удаляет тайтл из списка просмотренных (root.js, title.js)
+#[tauri::command]
+async fn remove_from_viewed(
+    media_type: String,
+    id: u64,
+    server_state: tauri::State<'_, server::LampacState>,
+    sync_state: tauri::State<'_, sync::SyncState>,
+) -> Result<(), String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    sync_state.remove_viewed(&media_type, id).await
+}
+
+/// удаляет тайтл из списка "Смотрю" (root.js, title.js)
+#[tauri::command]
+async fn remove_from_watching(
+    media_type: String,
+    id: u64,
+    server_state: tauri::State<'_, server::LampacState>,
+    sync_state: tauri::State<'_, sync::SyncState>,
+) -> Result<(), String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    sync_state.remove_watching(&media_type, id).await
+}
+
+/// ищет тайтлы или персон через TMDB-прокси Lampac для search.js
+#[tauri::command]
+async fn search_tmdb(
+    query: String,
+    page: Option<u32>,
+    server_state: tauri::State<'_, server::LampacState>,
+    tmdb_state: tauri::State<'_, tmdb::TmdbState>,
+) -> Result<tmdb::SearchResponse, String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    tmdb_state.search(&query, page.unwrap_or(1)).await
+}
+
+/// загружает биографию и фильмографию персоны для person.js
+#[tauri::command]
+async fn get_person_details(
+    id: u64,
+    server_state: tauri::State<'_, server::LampacState>,
+    tmdb_state: tauri::State<'_, tmdb::TmdbState>,
+) -> Result<tmdb::PersonDetails, String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    tmdb_state.fetch_person_details(id).await
+}
+
+/// читает пользовательский config/init.conf, создавая его из шаблона при первом запуске (config.js)
+#[tauri::command]
+fn get_init_conf() -> Result<String, String> {
+    config::read_init_conf()
+}
+
+/// валидирует и атомарно сохраняет init.conf, затем перезапускает Lampac (config.js)
+#[tauri::command]
+async fn save_init_conf(
+    content: String,
+    app: tauri::AppHandle,
+    server_state: tauri::State<'_, server::LampacState>,
+) -> Result<String, String> {
+    config::validate_init_conf(&content)?;
+
+    // Lampac читает init.conf только при старте, поэтому останавливаем сервер перед записью
+    if server_state.is_active() {
+        let _ = stop_lampac(app.clone(), server_state.clone());
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+
+    config::save_init_conf(&content)?;
+    start_lampac(app, server_state)
+}
+
+/// считает размер и число файлов в data/ (cache, database и остальное) для config.js
+#[tauri::command]
+fn get_data_stats() -> Result<config::DataStats, String> {
+    config::get_data_stats()
+}
+
+/// останавливает Lampac, очищает выбранную область data/ (cache/database/all) и запускает сервер заново (config.js)
+#[tauri::command]
+async fn clear_lampac_data(
+    scope: String,
+    app: tauri::AppHandle,
+    server_state: tauri::State<'_, server::LampacState>,
+) -> Result<String, String> {
+    if !matches!(scope.as_str(), "cache" | "database" | "all") {
+        return Err(format!("Некорректный scope: {scope}"));
+    }
+
+    // сначала останавливаем сервер, чтобы он не держал файлы data/ открытыми
+    if server_state.is_active() {
+        stop_lampac(app.clone(), server_state.clone())?;
+    }
+
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+
+    let msg = config::clear_data_scope(&scope)?;
+    let start_msg = start_lampac(app, server_state)?;
+
+    Ok(format!("{msg} · {start_msg}"))
+}
+
+/// инициализирует Tauri-приложение: регистрирует состояние модулей, чистит остатки самообновления,
+/// автостартует Lampac при наличии установленных .NET и Lampac и останавливает сервер при выходе
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .manage(server::LampacState::default())
+        .manage(tmdb::TmdbState::new())
+        .manage(sync::SyncState::new())
+        .setup(|app| {
+            // чистим оставшиеся после прошлого самообновления .old/.new файлы рядом с бинарником
+            updater::cleanup_old_binary();
+            // автостарт Lampac возможен только когда в state.json есть обе установленные версии
+            if let Ok(rs) = runtime::load_state() {
+                if rs.dotnet.current.is_some() && rs.lampac.current.is_some() {
+                    let handle = app.handle().clone();
+                    let state = app.state::<server::LampacState>();
+                    if let Err(err) = state.start(handle) {
+                        eprintln!("[autostart] {err}");
+                    }
+                }
+            }
+            Ok(())
+        })
+        // регистрируем все IPC-команды, доступные фронтенду через invoke
+        .invoke_handler(tauri::generate_handler![
+            get_runtime_status,
+            get_server_logs,
+            check_updates,
+            update_dotnet,
+            downgrade_dotnet,
+            update_lampac,
+            downgrade_lampac,
+            start_lampac,
+            stop_lampac,
+            get_home_feed,
+            get_media_details,
+            get_video_sources,
+            resolve_video_stream,
+            probe_stream,
+            fetch_subtitle_vtt,
+            get_watching_list,
+            get_title_sync,
+            commit_watch_progress,
+            mark_title_viewed,
+            get_viewed_list,
+            remove_from_viewed,
+            remove_from_watching,
+            search_tmdb,
+            get_person_details,
+            get_init_conf,
+            save_init_conf,
+            get_data_stats,
+            clear_lampac_data,
+            vlc::vlc_info,
+            vlc::open_in_vlc,
+            vlc::close_vlc_session,
+            update_lampac,
+            downgrade_lampac,
+            update_app,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app_handle, event| {
+            // при выходе приложения гарантированно останавливаем дочерний процесс Lampac
+            if let RunEvent::Exit = event {
+                let state = app_handle.state::<server::LampacState>();
+                let _ = state.stop(None);
+            }
+        });
+}

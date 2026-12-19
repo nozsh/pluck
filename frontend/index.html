@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="color-scheme" content="dark" />
+    <title>Pluck</title>
+    <link rel="stylesheet" href="css/monochrome.css" />
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <header class="bp-topbar bp-topbar--sticky" data-section="topbar">
+      <!-- левая группа шапки: логотип и навигация по разделам приложения -->
+      <div class="bp-cluster bp-gap-4">
+        <!-- клик по логотипу сбрасывает вкладку ленты через data-nav="root" в router.js -->
+        <a href="#/" data-nav="root" class="bp-brand brand-wrap">
+          <span>Pluck</span>
+        </a>
+
+        <!-- используем bp-cluster вместо bp-nav, чтобы стили .bp-nav a не перебивали рамки кнопок -->
+        <nav class="bp-cluster bp-gap-2" data-role="nav" aria-label="Навигация">
+          <a href="#/" data-route="root" class="bp-btn bp-btn--sm bp-btn--mono" hidden>Главная</a>
+          <a href="#/config" data-route="config" class="bp-btn bp-btn--sm bp-btn--mono">Конфиг</a>
+          <a href="#/update" data-route="update" class="bp-btn bp-btn--sm bp-btn--mono">Обновления</a>
+        </nav>
+      </div>
+
+      <!-- индикатор фазы сервера Lampac: router.js обновляет его по событию status из store.js -->
+      <span class="bp-status" id="global-server-state" data-status="stopped">SERVER: STOPPED</span>
+
+      <!-- правая группа шапки: глобальный поиск и кнопка возврата наверх одной высоты -->
+      <div class="bp-flex bp-align-stretch bp-gap-2">
+        <form id="global-search-form" class="global-search bp-input-group bp-input-group--sm" role="search">
+          <input
+            id="global-search-input"
+            class="global-search__input"
+            type="search"
+            name="q"
+            placeholder="🔎⚡🎬 (u: актер)"
+            autocomplete="off"
+          />
+          <button class="bp-btn bp-btn--sm global-search__btn" type="submit">Найти</button>
+        </form>
+
+        <button
+          id="btn-scroll-top"
+          class="global-scroll-top bp-btn bp-btn--sm bp-btn--icon"
+          type="button"
+          title="Наверх"
+          aria-label="Наверх"
+        >↑</button>
+      </div>
+    </header>
+
+    <main id="view"</main>
+
+    <!-- потоковые библиотеки подключаются глобально до роутера: engines.js берет их из window -->
+    <script src="./js/vendor/hls.min.js"></script>
+    <script src="./js/vendor/dash.all.min.js"></script>
+    <!-- точка входа SPA: router.js загружает шаблоны страниц в #view и поднимает store.js -->
+    <script type="module" src="./js/router.js"></script>
+  </body>
+</html>

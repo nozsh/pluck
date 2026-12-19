@@ -1,0 +1,28 @@
+<!-- шаблон страницы поиска TMDB: заголовок, фильтр по типу и список результатов (search.js) -->
+<section class="search-page" data-page="search">
+  <header class="search-page__bar bp-tabs bp-px-5 bp-py-2" data-section="page-header">
+    <div class="bp-cluster bp-gap-3">
+      <h1 id="search-heading" class="bp-m-0 bp-mono bp-upper" style="font-size: 0.95rem; letter-spacing: 0.08em">Поиск</h1>
+      <span id="search-meta" class="bp-meta bp-tabular" data-role="meta">—</span>
+    </div>
+
+    <!-- фильтр movie/tv показывается только для результатов-тайтлов -->
+    <div id="search-type-filter" class="bp-cluster bp-gap-1" hidden>
+      <button type="button" class="bp-btn bp-btn--sm bp-btn--mono bp-upper" data-filter="all" data-active="true">Все</button>
+      <button type="button" class="bp-btn bp-btn--sm bp-btn--mono bp-upper" data-filter="movie" data-active="false">Фильмы</button>
+      <button type="button" class="bp-btn bp-btn--sm bp-btn--mono bp-upper" data-filter="tv" data-active="false">Сериалы</button>
+    </div>
+  </header>
+
+  <div class="bp-p-5 bp-stack bp-gap-5">
+    <div id="search-status" class="bp-callout" data-status="idle" hidden></div>
+
+    <!-- карточки тайтлов и персон, накопленные по страницам search_tmdb -->
+    <div id="search-results" class="media-list search-results grid" data-role="results"></div>
+
+    <!-- кнопка догрузки следующей страницы, скрыта когда страницы закончились -->
+    <footer id="search-pager" class="search-page__pager bp-flex bp-center" hidden>
+      <button id="btn-search-more" class="bp-btn bp-btn--mono" type="button">Загрузить еще</button>
+    </footer>
+  </div>
+</section>

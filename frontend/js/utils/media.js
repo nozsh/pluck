@@ -1,0 +1,106 @@
+// общие форматирующие и вспомогательные функции для времени, длительности, ключей эпизодов и запросов источников
+
+// форматирует секунды в часы:минуты:секунды или минуты:секунды
+export function fmtClock(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
+}
+
+// собирает человекочитаемую длительность из полей MediaDetails (tmdb.rs)
+export function fmtDuration(d) {
+  const parts = [];
+  if (d.media_type === "tv") {
+    if (d.seasons) parts.push(`${d.seasons} сез.`);
+    if (d.episodes) parts.push(`${d.episodes} эп.`);
+    if (d.runtime) parts.push(`~${d.runtime} мин`);
+  } else if (d.runtime) {
+    const h = Math.floor(d.runtime / 60);
+    const m = d.runtime % 60;
+    parts.push(h > 0 ? `${h}ч ${m}м (${d.runtime} мин)` : `${m} мин`);
+  }
+  return parts.length ? parts.join(" · ") : "—";
+}
+
+// ключ таймкода в формате sXXeYY для сериалов и movie для фильмов; совпадает с sync.rs
+export function episodeKey(mediaType, season, episode) {
+  if (mediaType === "tv") {
+    const s = String(season ?? 1).padStart(2, "0");
+    const e = String(episode ?? 1).padStart(2, "0");
+    return `s${s}e${e}`;
+  }
+  return "movie";
+}
+
+// строка сводки слота просмотра: серия, таймкод, озвучка и балансер
+export function formatSlotSummary(mediaType, slot) {
+  if (!slot) return "";
+  const parts = [];
+  if (mediaType === "tv" && slot.season != null && slot.episode != null) {
+    const tag = `S${String(slot.season).padStart(2, "0")}E${String(slot.episode).padStart(2, "0")}`;
+    parts.push(slot.time <= 0 ? `Далее ${tag}` : tag);
+  }
+  if (slot.time > 0) {
+    parts.push(
+      slot.duration > 0
+        ? `${fmtClock(slot.time)} / ${fmtClock(slot.duration)}`
+        : fmtClock(slot.time),
+    );
+  }
+  if (slot.voice) {
+    const voiceLabel =
+      slot.raw_voice &&
+      slot.raw_voice.toLowerCase() !== slot.voice.toLowerCase()
+        ? `${slot.voice} (${slot.raw_voice})`
+        : slot.voice;
+    parts.push(voiceLabel);
+  }
+  if (slot.balancer) parts.push(slot.balancer);
+  return parts.join(" · ");
+}
+
+// унифицированно показывает статус узла, а для ошибок оборачивает текст в pre
+export function setStatus(node, state, text) {
+  if (!text) {
+    node.hidden = true;
+    node.replaceChildren();
+    return;
+  }
+  node.hidden = false;
+  node.dataset.status = state;
+  if (state === "error") {
+    const pre = document.createElement("pre");
+    pre.className = "error-pre";
+    pre.textContent = text;
+    node.replaceChildren(pre);
+  } else {
+    node.textContent = text;
+  }
+}
+
+// формирует VideoQuery для команды get_video_sources; для сериалов подставляет год сезона
+export function buildVideoQuery(details, season = null) {
+  const knownSeasons = (details.season_list || [])
+    .map((s) => s.season_number)
+    .filter((n) => n > 0);
+  const targetSeasonNum = season ?? (details.media_type === "tv" ? 1 : null);
+  const seasonYear =
+    (details.season_list || []).find((s) => s.season_number === targetSeasonNum)
+      ?.year ?? details.year;
+
+  return {
+    id: details.id,
+    media_type: details.media_type,
+    imdb_id: details.imdb_id,
+    title: details.title,
+    original_title: details.original_title,
+    original_language: details.original_language,
+    year: details.year,
+    season,
+    season_year: seasonYear,
+    known_seasons: knownSeasons,
+  };
+}

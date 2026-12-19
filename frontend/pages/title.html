@@ -1,0 +1,164 @@
+<!-- шаблон страницы тайтла: вкладки INFO/VIDEO, фильтры источников и модальный плеер (title.js) -->
+<section class="title-page" data-page="title">
+  <header class="title-page__bar bp-tabs bp-px-5" data-section="page-header">
+    <!-- левая группа: возврат назад через router.js и вкладки информации/видео -->
+    <div class="bp-cluster bp-gap-4">
+      <button id="btn-title-back" class="title-page__back bp-btn bp-btn--sm bp-btn--mono" type="button" data-nav="back">← Назад</button>
+
+      <nav class="title-tabs bp-tab-list" data-role="tabs" role="tablist">
+        <button id="tab-info" class="title-tabs__btn bp-tab bp-upper" type="button" role="tab" data-tab="info" aria-selected="true">
+          Информация
+        </button>
+        <button id="tab-video" class="title-tabs__btn bp-tab bp-upper" type="button" role="tab" data-tab="video" aria-selected="false">
+          Видео
+        </button>
+      </nav>
+    </div>
+
+    <!-- справа: технический идентификатор тайтла TMDB/IMDB -->
+    <span id="title-meta-id" class="title-page__id bp-meta bp-tabular" data-role="meta">—</span>
+  </header>
+
+  <div id="title-status" class="title-page__status bp-callout" data-status="idle" hidden></div>
+
+  <div id="title-content" class="title-page__content bp-p-5" hidden>
+    <div id="panel-info" class="title-panel bp-stack" data-panel="info">
+      <!-- полоса продолжения просмотра из синхронизации get_title_sync -->
+      <div id="title-resume-bar" class="title-resume-bar bp-frame bp-frame--elevated bp-row bp-between bp-p-4 bp-gap-3" hidden>
+        <span id="title-resume-text" class="title-resume-bar__text bp-strong bp-tabular"></span>
+        <div id="title-resume-actions" class="bp-cluster bp-gap-2"></div>
+      </div>
+
+      <!-- основной блок тайтла с фоновым бэкдропом -->
+      <section class="title-hero bp-frame bp-frame--crosshair bp-p-5" data-section="hero">
+        <div id="title-backdrop-wrap" class="title-hero__backdrop" hidden>
+          <img id="title-backdrop" class="title-hero__backdrop-img" alt="" />
+        </div>
+
+        <div class="title-hero__layout bp-row bp-align-start bp-gap-6">
+          <!-- постер 2:3 с накладными скобками и сеткой-заглушкой при отсутствии картинки -->
+          <div id="title-poster-wrap" class="title-hero__poster bp-frame bp-frame--flush bp-frame--brackets bp-frame--grid bp-center">
+            <img id="title-poster" class="title-hero__poster-img bp-img--cover" alt="" hidden />
+            <span id="title-poster-placeholder" class="title-hero__placeholder bp-meta" hidden>NO POSTER</span>
+          </div>
+
+          <!-- характеристики и описание тайтла из get_media_details -->
+          <div class="title-hero__info bp-col bp-gap-4">
+            <div class="bp-col bp-gap-1">
+              <h1 id="title-name" class="title-hero__title bp-m-0"></h1>
+              <p id="title-original" class="title-hero__original bp-meta bp-m-0" hidden></p>
+              <p id="title-tagline" class="title-hero__tagline bp-muted bp-m-0" hidden></p>
+            </div>
+
+            <dl class="title-hero__specs bp-m-0">
+              <dt>Год</dt>
+              <dd id="title-year">—</dd>
+
+              <dt>Тип</dt>
+              <dd id="title-type">—</dd>
+
+              <dt>Рейтинг</dt>
+              <dd id="title-rating">—</dd>
+
+              <dt>Время</dt>
+              <dd id="title-duration">—</dd>
+
+              <dt>Статус</dt>
+              <dd id="title-release-status">—</dd>
+
+              <dt>Жанр</dt>
+              <dd id="title-genres">—</dd>
+
+              <dt>Страна</dt>
+              <dd id="title-countries">—</dd>
+
+              <dt id="title-directors-label">Режиссер</dt>
+              <dd id="title-directors">—</dd>
+            </dl>
+
+            <p id="title-overview" class="title-hero__overview bp-m-0"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- актеры: карточки ссылаются на страницу персоны -->
+      <section id="title-cast-section" class="title-cast bp-col bp-gap-3" data-section="cast" hidden>
+        <h2 class="title-cast__title bp-meta bp-m-0">Актеры</h2>
+        <div id="title-cast-list" class="cast-list grid" data-role="cast"></div>
+      </section>
+    </div>
+
+    <!-- вкладка VIDEO: фильтры сезонов, серий, озвучек и список источников (video-tab.js) -->
+    <div id="panel-video" class="title-panel bp-frame bp-p-4 bp-gap-4" data-panel="video" hidden>
+      <header class="video-toolbar bp-cluster bp-align-stretch bp-gap-2">
+        <span id="video-meta" class="video-toolbar__meta bp-tag bp-tabular">—</span>
+        <button id="btn-video-refresh" class="bp-btn bp-btn--sm" type="button">Обновить источники</button>
+      </header>
+
+      <div id="video-status" class="video-status bp-callout bp-callout--info bp-muted" data-status="idle" hidden></div>
+
+      <!-- активный и предыдущий слоты синхронизации плюс предупреждения о подмене -->
+      <div id="video-sync-bar" class="video-sync-bar bp-meta bp-col bp-align-start" hidden>
+        <div id="video-sync-active" class="video-sync-bar__slot bp-status bp-status--ok"></div>
+        <div id="video-sync-prev" class="video-sync-bar__slot video-sync-bar__slot--prev bp-status bp-status--warn" hidden></div>
+        <div id="video-sync-warn" class="video-sync-bar__warn" hidden></div>
+      </div>
+
+      <div class="bp-hatch"></div>
+
+      <!-- для сериалов: выбор сезона и серии, серия помечается по timecodes -->
+      <div id="video-seasons-wrap" class="video-filter-group bp-col bp-gap-2" hidden>
+        <span class="video-filter-group__label bp-meta">Сезоны</span>
+        <div id="video-seasons" class="video-filter-bar bp-cluster bp-gap-1" data-role="seasons"></div>
+      </div>
+
+      <div id="video-episodes-wrap" class="video-filter-group bp-col bp-gap-2" hidden>
+        <span class="video-filter-group__label bp-meta">Эпизоды // Серии</span>
+        <div id="video-episodes" class="video-filter-bar bp-cluster bp-gap-1" data-role="episodes"></div>
+      </div>
+
+      <!-- фильтр озвучек с восстановлением предпочитаемого варианта из синхронизации -->
+      <div id="video-voices-wrap" class="video-filter-group bp-col bp-gap-2" hidden>
+        <span class="video-filter-group__label bp-meta">Озвучка</span>
+        <div id="video-voices" class="voice-filter bp-cluster bp-gap-2" data-role="voices"></div>
+      </div>
+
+      <!-- список источников из get_video_sources: балансер и качество, активный слот сверху -->
+      <div id="video-sources-wrap" class="video-sources bp-col bp-gap-2" hidden>
+        <div class="video-sources__head">
+          <span class="bp-meta">Источник // Качество</span>
+        </div>
+        <div id="video-sources" class="video-sources__list bp-cluster bp-gap-2" data-role="sources"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- модальный плеер (player.js): видео, качества, субтитры, VLC и следующая серия -->
+  <dialog id="player-modal" class="bp-dialog--lg">
+    <div class="bp-panel" style="border: 0">
+      <div class="bp-panel-head bp-px-5">
+        <span id="player-title" class="bp-panel-title">PLAYER // VIDEO</span>
+        <button type="button" class="bp-btn bp-btn--sm" commandfor="player-modal" command="close" data-close>✕</button>
+      </div>
+
+      <div class="bp-panel-body">
+        <div id="player-status" class="player-status" data-status="idle" hidden></div>
+        <div class="bp-frame bp-frame--flush bp-frame--brackets">
+          <video id="player-video" class="player-video" controls playsinline></video>
+        </div>
+        <div id="player-qualities" class="bp-cluster bp-gap-2 player-qualities" hidden></div>
+        <div id="player-qualities" class="bp-cluster bp-gap-2 player-qualities" hidden></div>
+        <div id="player-subtitles" class="bp-cluster bp-gap-2 player-subtitles" hidden></div>
+      </div>
+
+      <div class="bp-panel-foot bp-px-5">
+        <div>
+          <button id="btn-player-open-vlc" type="button" class="bp-btn bp-btn--sm" hidden>VLC ↗</button>
+          <button id="btn-player-jump-saved" type="button" class="bp-btn bp-btn--sm" hidden>↩ 00:00</button>
+          <button id="btn-player-next-ep" type="button" class="bp-btn bp-btn--sm" title="Следующая серия (Shift+N)" hidden>След.</button>
+        </div>
+        <span id="player-foot-meta" class="bp-muted">ESC для выхода</span>
+      </div>
+    </div>
+  </dialog>
+</section>

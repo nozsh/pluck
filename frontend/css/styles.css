@@ -1,0 +1,496 @@
+:root {
+  --app-topbar-h: 56px;
+  --radius: 12px;
+  --accent: #3fe0c6;
+}
+
+body {
+  font-family:
+    -apple-system,
+    BlinkMacSystemFont,
+    segoe ui,
+    Roboto,
+    Oxygen,
+    Ubuntu,
+    Cantarell,
+    open sans,
+    helvetica neue,
+    sans-serif;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+*:focus {
+  outline: none;
+}
+
+header.bp-topbar {
+  min-height: var(--app-topbar-h);
+}
+
+.video-filter-bar button[data-watched="true"] {
+  color: var(--bp-text-dim);
+  border-color: var(--bp-text-dim);
+}
+
+.video-filter-bar button[data-watched="true"]:hover {
+  color: inherit;
+}
+
+.bp-btn[data-active="true"] {
+  background-color: var(--bp-invert-bg);
+  color: var(--bp-invert-text);
+  border-color: var(--bp-invert-bg);
+  font-weight: 600;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--grid-min, 220px), 1fr));
+  gap: var(--bp-space-4);
+}
+
+.media-card,
+.cast-card,
+.brand-wrap {
+  cursor: pointer;
+}
+
+/* стили страницы тайтла и связанных карточек */
+
+.cast-list {
+  --grid-min: 165px;
+  gap: var(--bp-space-3);
+}
+
+/* полоса "Продолжить просмотр" с зеленой акцентной полоской слева */
+.title-resume-bar {
+  border-left: 3px solid var(--bp-ok);
+}
+
+/* бэкдроп обрезается внутри рамки, не срезая внешние крестики .bp-frame--crosshair */
+.title-hero__backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.title-hero__backdrop-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.22;
+  filter: saturate(0.65) contrast(1.05);
+}
+
+/* плавное растворение фона в --bp-bg-subtle, чтобы текст и линии всегда читались */
+.title-hero__backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, transparent 0%, var(--bp-bg-subtle) 92%),
+    linear-gradient(
+      to right,
+      rgba(6, 6, 6, 0.72) 0%,
+      rgba(6, 6, 6, 0.35) 55%,
+      var(--bp-bg-subtle) 100%
+    );
+}
+
+.title-hero__layout {
+  position: relative;
+  z-index: 1;
+}
+
+/* постер фиксированной ширины 2:3; при отсутствии картинки показывается сетка с NO POSTER */
+.title-hero__poster {
+  flex: 0 0 240px;
+  width: 240px;
+  aspect-ratio: 2 / 3;
+}
+
+.title-hero__info {
+  flex: 1 1 320px;
+}
+
+.title-hero__tagline {
+  font-style: italic;
+}
+
+/* превращаем <dl> в компактную инженерную спецификацию в две колонки */
+.title-hero__specs {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: var(--bp-space-5);
+  border-top: 1px solid var(--bp-border);
+}
+
+.title-hero__specs dt,
+.title-hero__specs dd {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--bp-border);
+  font-size: 0.8125rem;
+}
+
+.title-hero__specs dt {
+  font-size: 0.72rem;
+  color: var(--bp-text-dim);
+  align-self: baseline;
+}
+
+.title-hero__specs dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.title-hero__overview {
+  max-width: 72ch;
+  color: var(--bp-text);
+}
+
+/* липкая панель вкладок под верхней шапкой */
+.title-page__bar,
+.person-page__bar,
+.root-page__bar,
+.update-page__bar,
+.search-page__bar,
+.config-page__bar {
+  position: sticky;
+  top: var(--app-topbar-h);
+  z-index: 30;
+  min-height: 2.85rem;
+}
+
+/* блок актеров и карточек в лентах */
+/* плотная связка имени и роли под постером */
+.cast-card__body,
+.media-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--bp-space-1) var(--bp-space-1) 0;
+}
+
+/* имя: компактный гротеск, чтобы длинные фамилии не рвались */
+.cast-card__name,
+.media-card__title {
+  margin: 0;
+  font-family: var(--bp-font-sans);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--bp-text-strong);
+
+  /* ограничение одной строкой, чтобы ряд карточек оставался ровным */
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* роль: мелкий приглушенный моно-подзаголовок в стиле чертежа */
+.cast-card__role,
+.media-card__meta {
+  margin: 0;
+  font-family: var(--bp-font-mono);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--bp-text-muted);
+
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* страница персоны и постеры карточек */
+.person-credits__bar {
+  border: 1px solid var(--bp-border);
+  gap: var(--bp-space-2) var(--bp-space-4);
+  padding-block: var(--bp-space-1);
+}
+
+.media-card__img {
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  object-fit: cover;
+}
+
+/* лента главной страницы */
+.feed-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bp-space-3);
+}
+
+.feed-section__title {
+  margin: 0;
+  padding-bottom: var(--bp-space-2);
+  border-bottom: 1px solid var(--bp-border);
+  font-family: var(--bp-font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--bp-text-muted);
+}
+
+.media-card {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bp-bg-subtle);
+  border: 1px solid var(--bp-border);
+  cursor: pointer;
+  min-width: 0;
+  transition:
+    border-color var(--bp-ease),
+    background-color var(--bp-ease);
+}
+
+.media-card:hover,
+.media-card:focus-visible {
+  border-color: var(--bp-border-active);
+  background-color: var(--bp-surface);
+  outline: none;
+}
+
+.media-card__poster {
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  overflow: hidden;
+  background-color: var(--bp-surface);
+  border-bottom: 1px solid var(--bp-border);
+}
+
+.media-card__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.media-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: var(--bp-space-3);
+  flex: 1 1 auto;
+}
+
+.media-card__title {
+  margin: 0;
+  font-family: var(--bp-font-sans);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--bp-text-strong);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.media-card__meta {
+  margin: 0;
+  font-family: var(--bp-font-mono);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--bp-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.watching-card__progress {
+  height: 4px;
+  border: 0;
+  border-bottom: 1px solid var(--bp-border);
+  background-color: var(--bp-surface-2);
+}
+
+.watching-card__time {
+  color: var(--bp-text);
+}
+
+.watching-card__source {
+  color: var(--bp-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.watching-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bp-space-2);
+  margin-top: auto;
+  padding-top: var(--bp-space-2);
+}
+
+.watching-card__actions > .bp-btn:first-child {
+  flex: 1 1 auto;
+}
+
+/* режим "Просмотрено": приглушенный акцент на карточках */
+.viewed-card .media-card__poster {
+  opacity: 0.88;
+}
+
+.viewed-card:hover .media-card__poster {
+  opacity: 1;
+}
+
+/* цвета статусов страницы обновлений */
+[data-page="update"] [data-status="ok"],
+[data-page="update"] [data-status="ready"],
+[data-page="update"] [data-status="up-to-date"] {
+  color: var(--bp-ok);
+  background-color: var(--bp-ok-bg);
+  border-color: var(--bp-ok-border);
+}
+
+[data-page="update"] [data-status="busy"],
+[data-page="update"] [data-status="checking"],
+[data-page="update"] [data-status="updating"],
+[data-page="update"] [data-status="warn"] {
+  color: var(--bp-warn);
+  background-color: var(--bp-warn-bg);
+  border-color: var(--bp-warn-border);
+}
+
+[data-page="update"] [data-status="error"],
+[data-page="update"] [data-status="err"],
+[data-page="update"] [data-status="failed"] {
+  color: var(--bp-err);
+  background-color: var(--bp-err-bg);
+  border-color: var(--bp-err-border);
+}
+
+/* подсветка JSON и статусы редактора init.conf */
+
+.json-hl__key {
+  color: #79c0ff;
+}
+.json-hl__string {
+  color: #a5d6ff;
+}
+.json-hl__number {
+  color: #f2cc60;
+}
+.json-hl__bool {
+  color: #ff7b72;
+}
+.json-hl__null {
+  color: #d2a8ff;
+}
+.json-hl__punct {
+  color: #8b949e;
+}
+.json-hl__comment {
+  color: #ff6b6b;
+  text-decoration: wavy underline #ff6b6b;
+}
+
+[data-page="config"] [data-status="ok"],
+[data-page="config"] [data-status="valid"] {
+  border-left-color: var(--bp-ok);
+  background-color: var(--bp-ok-bg);
+}
+
+[data-page="config"] [data-status="warn"],
+[data-page="config"] [data-status="dirty"],
+[data-page="config"] [data-status="busy"] {
+  border-left-color: var(--bp-warn);
+  background-color: var(--bp-warn-bg);
+}
+
+[data-page="config"] [data-status="error"],
+[data-page="config"] [data-status="err"],
+[data-page="config"] [data-status="invalid"] {
+  border-left-color: var(--bp-err);
+  background-color: var(--bp-err-bg);
+}
+
+.json-editor__surface {
+  position: relative;
+  height: 60vh;
+  min-height: 360px;
+  max-height: 68vh;
+  overflow: hidden;
+  background-color: var(--bp-bg-subtle);
+}
+
+.json-editor__highlight,
+.json-editor__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--bp-space-4) var(--bp-space-5);
+  border: 0;
+  border-radius: 0;
+  font-family: var(--bp-font-mono);
+  font-size: 0.84375rem;
+  line-height: 1.6;
+  tab-size: 2;
+  letter-spacing: normal;
+  word-spacing: normal;
+  font-variant-ligatures: none;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-wrap: normal;
+  overflow: auto;
+}
+
+.json-editor__highlight {
+  z-index: 1;
+  background: transparent;
+  pointer-events: none;
+  scrollbar-color: transparent transparent;
+}
+
+.json-editor__highlight::-webkit-scrollbar,
+.json-editor__highlight::-webkit-scrollbar-thumb,
+.json-editor__highlight::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.json-editor__highlight > code {
+  display: block;
+  min-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+.json-editor textarea.json-editor__input,
+.json-editor textarea.json-editor__input:hover,
+.json-editor textarea.json-editor__input:focus,
+.json-editor textarea.json-editor__input:focus-visible,
+.json-editor textarea.json-editor__input:active {
+  z-index: 2;
+  min-height: 0;
+  resize: none;
+  background: transparent !important;
+  background-color: transparent !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  caret-color: var(--bp-text-strong);
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.json-editor textarea.json-editor__input::selection {
+  background-color: rgba(255, 255, 255, 0.18);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}

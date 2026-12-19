@@ -1,0 +1,108 @@
+# Project Map
+
+Structural index of **Pluck** (Tauri desktop client for Lampac): file roles and JS <-> Rust IPC contracts for AI agents. Built from actual code; see `AGENTS.md` for update rules.
+
+## Project Context (Repomix)
+
+The `repomix/` contains snapshots of the codebase. **Never edit files in `repomix/`**.
+
+- `repomix/frontend.xml` - frontend (excluding CSS).
+- `repomix/backend.xml` - backend.
+- `repomix/project-context.xml` - the full project codebase (use this for end-to-end features that involve both the frontend and the backend).
+- `repomix/frontend-css-classes.xml` - CSS classes allowed in `frontend/` (shared UI CSS + app styles).
+- `repomix/landing-css-classes.xml` - CSS classes allowed in `landing/` (shared UI CSS + landing styles).
+
+## Frontend
+
+- `frontend/index.html`: Single-page app shell loading global navigation, vendor stream libraries (hls.js, dash.js), and the client router.
+- `frontend/js/router.js`: Hash-based client router managing template loading, page lifecycles, history navigation, scroll restoration, global search, and the server status badge.
+- `frontend/js/store.js`: Global reactive state store caching runtime status, logs, update progress, home feed, watching/viewed lists, and Tauri event subscriptions.
+- `frontend/js/utils/media.js`: Shared formatting and query-building utilities for clocks, durations, episode keys, sync summaries, status blocks, and video requests.
+- `frontend/js/components/player.js`: Modal video player controller coordinating stream resolution, playback events, keyboard shortcuts, episode switching, progress commits, and VLC handoff.
+- `frontend/js/components/player/engines.js`: Stream playback adapter managing MPEG-DASH, HLS, and native HTML5 video attachment, quality selection, and VLC target extraction.
+- `frontend/js/components/player/progress.js`: Watch-progress tracking module handling playback session state, completion thresholds, saved timecodes, and sync commits.
+- `frontend/js/components/player/subtitles.js`: Subtitle controller managing external WebVTT fetching plus external, HLS, and DASH subtitle track switching.
+- `frontend/js/components/player/vlc-bridge.js`: Frontend bridge for querying VLC availability, managing external VLC sessions, and syncing VLC progress and exit events.
+- `frontend/js/components/video-tab.js`: Title video-source browser handling balancer fetching, season/episode/voice filtering, and sync slot highlighting.
+- `frontend/js/pages/root.js`: Home page controller rendering the TMDB catalog feed along with the watching and viewed library tabs.
+- `frontend/js/pages/title.js`: Movie and series detail page controller managing metadata rendering, resume actions, and the info/video tabs.
+- `frontend/js/pages/person.js`: Person detail page controller rendering biography data and filterable, sortable filmography credits.
+- `frontend/js/pages/search.js`: Search results page controller supporting paginated title and person queries with media-type filtering.
+- `frontend/js/pages/config.js`: Lampac configuration editor and storage management controller with JSON validation, syntax highlighting, and double-confirmed data clearing.
+- `frontend/js/pages/update.js`: Runtime and app updates page controller managing .NET/Lampac updates and downgrades, Pluck self-updates, server start/stop controls, and log output.
+- `frontend/pages/root.html`: HTML template for the home feed, watching, and viewed tabs.
+- `frontend/pages/title.html`: HTML template for title details, video source filters, and the modal video player.
+- `frontend/pages/person.html`: HTML template for person details and filmography listings.
+- `frontend/pages/search.html`: HTML template for search results and pagination controls.
+- `frontend/pages/config.html`: HTML template for the `init.conf` JSON editor, data storage cards, and confirmation dialogs.
+- `frontend/pages/update.html`: HTML template for runtime/app version cards, server controls, and the live log terminal.
+
+## Backend
+
+- `src-tauri/build.rs`: Tauri Cargo build script invoking `tauri_build::build()`.
+- `src-tauri/src/main.rs`: Desktop binary entry point delegating startup to `app_lib::run()`.
+- `src-tauri/src/lib.rs`: Tauri application setup, managed state registration, autostart/shutdown hooks, and IPC command handlers.
+- `src-tauri/src/runtime.rs`: Versioned .NET 10 and Lampac runtime manager handling update checks, downloads, extraction, downgrades, pruning, and data symlinks.
+- `src-tauri/src/server.rs`: Lampac child-process lifecycle manager handling config sync, stdout/stderr log buffering, health-check polling, and OS process cleanup.
+- `src-tauri/src/tmdb.rs`: Metadata client fetching home feeds, title details, person details, and search results through Lampac's TMDB/CUB proxy.
+- `src-tauri/src/video.rs`: Video source aggregator querying Lampac balancers, normalizing voice names, resolving and probing streams, and converting subtitles to WebVTT.
+- `src-tauri/src/sync.rs`: Watch-state synchronization client reading and persisting timecodes, watching items, and viewed items via Lampac's storage and timecode APIs.
+- `src-tauri/src/config.rs`: User `init.conf` validation and atomic persistence plus Lampac `data/` usage statistics and scoped cleanup.
+- `src-tauri/src/updater.rs`: Self-updater for the Pluck binary checking GitHub Releases, downloading and extracting platform archives, replacing the executable, and restarting.
+- `src-tauri/src/vlc.rs`: External VLC player integration handling binary discovery, HTTP-interface launch, session tracking, progress polling, and process termination.
+
+## Configs
+
+- `configs/voices.toml`: Voice normalization rules defining noise tokens, stripped words, category aliases, studio synonyms, and balancer-based groupings.
+- `configs/init.conf.default`: Embedded default Lampac configuration template seeded to `config/init.conf` on first run, defining local listen settings, skipped modules, Chromium/online/SISI options, and TMDB proxy rules.
+- `src-tauri/Cargo.toml`: Rust crate manifest declaring package metadata, repository URL for self-updates, and cross-platform dependencies.
+- `src-tauri/tauri.conf.json`: Tauri application configuration specifying frontend path, window settings, identifier, and global Tauri API exposure.
+
+## IPC Contract: JS <-> Rust
+
+### Commands (JS -> Rust)
+
+| Command                 | JS caller(s)                                                              | Rust handler                                  |
+| ----------------------- | ------------------------------------------------------------------------- | --------------------------------------------- |
+| `get_runtime_status`    | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_runtime_status`    |
+| `get_server_logs`       | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_server_logs`       |
+| `check_updates`         | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::check_updates`         |
+| `update_dotnet`         | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::update_dotnet`         |
+| `downgrade_dotnet`      | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::downgrade_dotnet`      |
+| `update_lampac`         | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::update_lampac`         |
+| `downgrade_lampac`      | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::downgrade_lampac`      |
+| `update_app`            | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::update_app`            |
+| `start_lampac`          | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::start_lampac`          |
+| `stop_lampac`           | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::stop_lampac`           |
+| `get_home_feed`         | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_home_feed`         |
+| `get_media_details`     | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::get_media_details`     |
+| `get_person_details`    | `frontend/js/pages/person.js`                                             | `src-tauri/src/lib.rs::get_person_details`    |
+| `search_tmdb`           | `frontend/js/pages/search.js`                                             | `src-tauri/src/lib.rs::search_tmdb`           |
+| `get_video_sources`     | `frontend/js/components/video-tab.js`, `frontend/js/components/player.js` | `src-tauri/src/lib.rs::get_video_sources`     |
+| `resolve_video_stream`  | `frontend/js/components/player.js`                                        | `src-tauri/src/lib.rs::resolve_video_stream`  |
+| `probe_stream`          | `frontend/js/components/player.js`                                        | `src-tauri/src/lib.rs::probe_stream`          |
+| `fetch_subtitle_vtt`    | `frontend/js/components/player/subtitles.js`                              | `src-tauri/src/lib.rs::fetch_subtitle_vtt`    |
+| `get_watching_list`     | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_watching_list`     |
+| `get_viewed_list`       | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_viewed_list`       |
+| `get_title_sync`        | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::get_title_sync`        |
+| `commit_watch_progress` | `frontend/js/components/player/progress.js`                               | `src-tauri/src/lib.rs::commit_watch_progress` |
+| `mark_title_viewed`     | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                 | `src-tauri/src/lib.rs::mark_title_viewed`     |
+| `remove_from_watching`  | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                 | `src-tauri/src/lib.rs::remove_from_watching`  |
+| `remove_from_viewed`    | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                 | `src-tauri/src/lib.rs::remove_from_viewed`    |
+| `get_init_conf`         | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::get_init_conf`         |
+| `save_init_conf`        | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::save_init_conf`        |
+| `get_data_stats`        | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::get_data_stats`        |
+| `clear_lampac_data`     | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::clear_lampac_data`     |
+| `vlc_info`              | `frontend/js/components/player/vlc-bridge.js`                             | `src-tauri/src/vlc.rs::vlc_info`              |
+| `open_in_vlc`           | `frontend/js/components/player/vlc-bridge.js`                             | `src-tauri/src/vlc.rs::open_in_vlc`           |
+| `close_vlc_session`     | `frontend/js/components/player/vlc-bridge.js`                             | `src-tauri/src/vlc.rs::close_vlc_session`     |
+
+### Events (Rust -> JS)
+
+| Event              | Rust emitter              | JS listener(s)                                |
+| ------------------ | ------------------------- | --------------------------------------------- |
+| `lampac-log`       | `src-tauri/src/server.rs` | `frontend/js/store.js`                        |
+| `runtime-progress` | `src-tauri/src/lib.rs`    | `frontend/js/store.js`                        |
+| `server-status`    | `src-tauri/src/server.rs` | `frontend/js/store.js`                        |
+| `vlc:progress`     | `src-tauri/src/vlc.rs`    | `frontend/js/components/player/vlc-bridge.js` |
+| `vlc:exit`         | `src-tauri/src/vlc.rs`    | `frontend/js/components/player/vlc-bridge.js` |
