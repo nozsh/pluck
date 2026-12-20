@@ -62,6 +62,8 @@ jobs:
         run: |
           mkdir -p dist/pluck
           cp src-tauri/target/release/pluck dist/pluck/
+          cp extra/start.sh dist/pluck/
+          chmod +x dist/pluck/start.sh
           tar czf "pluck-$VERSION-linux-x64.tar.gz" -C dist pluck
       - uses: actions/upload-artifact@v7
         with:
