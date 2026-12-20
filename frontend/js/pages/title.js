@@ -267,18 +267,7 @@ export function mount(root, params = {}) {
         }),
       );
 
-      const btnDrop = document.createElement("button");
-      btnDrop.type = "button";
-      btnDrop.className = "bp-btn bp-btn--sm bp-btn--danger";
-      btnDrop.textContent = "✕ Убрать";
-      btnDrop.addEventListener("click", () =>
-        runTitleAction(btnDrop, async () => {
-          await invoke("remove_from_watching", { mediaType, id });
-          invalidateWatchingList();
-        }),
-      );
-
-      el.resumeActions.replaceChildren(btnResume, btnViewed, btnDrop);
+      el.resumeActions.replaceChildren(btnResume, btnViewed);
       el.resumeBar.hidden = false;
       return;
     }
