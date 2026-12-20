@@ -353,10 +353,22 @@ async fn get_viewed_list(
     sync_state.get_viewed_list().await
 }
 
+/// возвращает список "Потом" для store.js
+#[tauri::command]
+async fn get_later_list(
+    server_state: tauri::State<'_, server::LampacState>,
+    sync_state: tauri::State<'_, sync::SyncState>,
+) -> Result<Vec<sync::LaterItem>, String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    sync_state.get_later_list().await
+}
+
 /// помечает тайтл просмотренным и убирает из списка "Смотрю" (root.js, title.js)
 #[tauri::command]
 async fn mark_title_viewed(
-    payload: sync::MarkViewedPayload,
+    payload: sync::TitleMetaPayload,
     server_state: tauri::State<'_, server::LampacState>,
     sync_state: tauri::State<'_, sync::SyncState>,
 ) -> Result<(), String> {
@@ -366,7 +378,20 @@ async fn mark_title_viewed(
     sync_state.mark_viewed(payload).await
 }
 
-/// удаляет тайтл из списка просмотренных (root.js, title.js)
+/// добавляет тайтл в список "Потом" (title.js)
+#[tauri::command]
+async fn add_to_later(
+    payload: sync::TitleMetaPayload,
+    server_state: tauri::State<'_, server::LampacState>,
+    sync_state: tauri::State<'_, sync::SyncState>,
+) -> Result<(), String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    sync_state.add_later(payload).await
+}
+
+/// удаляет тайтл из списка просмотренных (root.js)
 #[tauri::command]
 async fn remove_from_viewed(
     media_type: String,
@@ -392,6 +417,34 @@ async fn remove_from_watching(
         return Err("Сервер Lampac не запущен".to_string());
     }
     sync_state.remove_watching(&media_type, id).await
+}
+
+/// удаляет тайтл из списка "Потом" (title.js)
+#[tauri::command]
+async fn remove_from_later(
+    media_type: String,
+    id: u64,
+    server_state: tauri::State<'_, server::LampacState>,
+    sync_state: tauri::State<'_, sync::SyncState>,
+) -> Result<(), String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    sync_state.remove_later(&media_type, id).await
+}
+
+/// возвращает тайтл из "Просмотрено" в "Смотрю" (root.js)
+#[tauri::command]
+async fn return_to_watching(
+    media_type: String,
+    id: u64,
+    server_state: tauri::State<'_, server::LampacState>,
+    sync_state: tauri::State<'_, sync::SyncState>,
+) -> Result<(), String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    sync_state.return_to_watching(&media_type, id).await
 }
 
 /// ищет тайтлы или персон через TMDB-прокси Lampac для search.js
@@ -522,8 +575,12 @@ pub fn run() {
             commit_watch_progress,
             mark_title_viewed,
             get_viewed_list,
+            get_later_list,
+            add_to_later,
             remove_from_viewed,
             remove_from_watching,
+            remove_from_later,
+            return_to_watching,
             search_tmdb,
             get_person_details,
             get_init_conf,
