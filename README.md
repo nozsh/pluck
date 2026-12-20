@@ -75,6 +75,7 @@ sudo dnf install webkit2gtk4.1
 
 - [Tauri](https://tauri.app/)
 - [Lampac](https://github.com/lampac-nextgen/lampac)
+- [ArtPlayer](https://github.com/zhw2590582/artplayer)
 - [hls.js](https://github.com/video-dev/hls.js/)
 - [dash.js](https://github.com/dash-industry-forum/dash.js/)
 
