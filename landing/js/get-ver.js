@@ -34,6 +34,7 @@
   };
 
   const LINK_MODE = "latest"; // "latest" or "tag"
+  const CACHE_TTL = 10 * 60 * 1000; // 10 minutes
 
   const STATUS_CLASS = {
     loading: "bp-status--warn",
@@ -52,6 +53,7 @@
   const cleanRepo = REPO.trim().replace(/^\/+|\/+$/g, "");
   const repoUrl = `${baseUrl}/${cleanRepo}`;
   const latestUrl = `${repoUrl}/releases/latest`;
+  const CACHE_KEY = `release-cache:${cleanRepo}`;
   const baseVars = {
     repo: cleanRepo,
     repoName: cleanRepo.split("/")[1] || "",
@@ -67,6 +69,26 @@
     String(tpl).replace(/\{(\w+)\}/g, (m, k) =>
       vars[k] !== undefined ? vars[k] : m,
     );
+
+  function readCache() {
+    try {
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      const { ts, data } = JSON.parse(raw);
+      if (typeof ts !== "number" || !data?.version) return null;
+      return { ts, data };
+    } catch {
+      return null;
+    }
+  }
+
+  function writeCache(data) {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+    } catch {
+      // storage unavailable or full, ignore
+    }
+  }
 
   function setStatus(element, status, text) {
     // remove only status classes, keep existing ones
@@ -126,11 +148,11 @@
     return false;
   }
 
-  async function fetchJson(url, timeoutMs) {
+  async function fetchJson(url, timeoutMs, headers) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const res = await fetch(url, { signal: controller.signal });
+      const res = await fetch(url, { signal: controller.signal, headers });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return await res.json();
     } finally {
@@ -141,14 +163,22 @@
   async function fetchRelease(needExactTag) {
     const tagPrefix = assetCfg.tagPrefix ?? null;
 
+    // cached result is usable only if it satisfies the exact tag requirement
+    const cached = readCache();
+    const usable = cached && (!needExactTag || cached.data.tag) ? cached : null;
+    if (usable && Date.now() - usable.ts < CACHE_TTL) {
+      return usable.data;
+    }
+
     const sources = [
       {
-        name: "ungh",
+        name: "GitHub API",
         exactTag: true,
-        url: `https://ungh.cc/repos/${cleanRepo}/releases/latest`,
-        timeout: 3000,
+        url: `https://api.github.com/repos/${cleanRepo}/releases/latest`,
+        timeout: 1500,
+        headers: { Accept: "application/vnd.github+json" },
         parse: (d) => {
-          const tag = d?.release?.tag?.trim();
+          const tag = d?.tag_name?.trim();
           return tag ? { version: stripV(tag), tag } : null;
         },
       },
@@ -182,27 +212,42 @@
           return raw ? { version: stripV(raw), tag } : null;
         },
       },
+      {
+        name: "ungh",
+        exactTag: true,
+        url: `https://ungh.cc/repos/${cleanRepo}/releases/latest`,
+        timeout: 8000,
+        parse: (d) => {
+          const tag = d?.release?.tag?.trim();
+          return tag ? { version: stripV(tag), tag } : null;
+        },
+      },
     ];
 
     for (const src of sources) {
       if (needExactTag && !src.exactTag) continue;
       try {
-        const res = src.parse(await fetchJson(src.url, src.timeout));
+        const res = src.parse(
+          await fetchJson(src.url, src.timeout, src.headers),
+        );
         if (res?.version && (!needExactTag || res.tag)) {
-          return {
+          const result = {
             version: res.version,
             tag: res.tag,
             display:
               res.tag ||
               (/^\d/.test(res.version) ? `v${res.version}` : res.version),
           };
+          writeCache(result);
+          return result;
         }
       } catch (err) {
         console.warn(`[release] ${src.name} failed:`, err.message);
       }
     }
 
-    return null;
+    // all sources failed: better stale data than an error
+    return usable ? usable.data : null;
   }
 
   async function init() {
