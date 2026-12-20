@@ -4,6 +4,7 @@ import {
   invoke,
   invalidateWatchingList,
   invalidateViewedList,
+  invalidateLaterList,
 } from "../../store.js";
 import { episodeKey } from "../../utils/media.js";
 
@@ -172,6 +173,7 @@ export async function commitWatchProgress(
     });
     invalidateWatchingList();
     invalidateViewedList();
+    invalidateLaterList();
     onSync?.(updated);
   } catch (_) {}
 }

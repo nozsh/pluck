@@ -16,6 +16,7 @@ export const store = {
   homeFeed: null,
   watchingList: null,
   viewedList: null,
+  laterList: null,
   rootTab: "feed",
 };
 
@@ -95,36 +96,58 @@ export async function loadHomeFeed(force = false) {
   return feed;
 }
 
+// таблица кешируемых списков библиотеки: поле store, Tauri-команда и событие подписчиков
+const CACHED_LISTS = {
+  watchingList: { command: "get_watching_list", event: "watching-list" },
+  viewedList: { command: "get_viewed_list", event: "viewed-list" },
+  laterList: { command: "get_later_list", event: "later-list" },
+};
+
+// возвращает кеш списка или запрашивает команду при force или отсутствии кеша
+async function loadCachedList(key, force = false) {
+  const config = CACHED_LISTS[key];
+  if (store[key] && !force) {
+    return store[key];
+  }
+  const list = await invoke(config.command);
+  store[key] = list;
+  emit(config.event, list);
+  return list;
+}
+
+// помечает кеш списка устаревшим после изменения состояния тайтла
+function invalidateCachedList(key) {
+  store[key] = null;
+}
+
 // возвращает кеш списка "Смотрю" или запрашивает get_watching_list
 export async function loadWatchingList(force = false) {
-  if (store.watchingList && !force) {
-    return store.watchingList;
-  }
-  const list = await invoke("get_watching_list");
-  store.watchingList = list;
-  emit("watching-list", list);
-  return list;
+  return loadCachedList("watchingList", force);
 }
 
 // помечает кеш списка "Смотрю" устаревшим после коммита прогресса или действий на главной
 export function invalidateWatchingList() {
-  store.watchingList = null;
+  invalidateCachedList("watchingList");
 }
 
 // возвращает кеш списка "Просмотрено" или запрашивает get_viewed_list
 export async function loadViewedList(force = false) {
-  if (store.viewedList && !force) {
-    return store.viewedList;
-  }
-  const list = await invoke("get_viewed_list");
-  store.viewedList = list;
-  emit("viewed-list", list);
-  return list;
+  return loadCachedList("viewedList", force);
 }
 
 // помечает кеш списка "Просмотрено" устаревшим после изменений статуса тайтла
 export function invalidateViewedList() {
-  store.viewedList = null;
+  invalidateCachedList("viewedList");
+}
+
+// возвращает кеш списка "Потом" или запрашивает get_later_list
+export async function loadLaterList(force = false) {
+  return loadCachedList("laterList", force);
+}
+
+// помечает кеш списка "Потом" устаревшим после изменений статуса тайтла
+export function invalidateLaterList() {
+  invalidateCachedList("laterList");
 }
 
 let initialized = false;

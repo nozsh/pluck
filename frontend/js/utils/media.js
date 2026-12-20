@@ -81,6 +81,18 @@ export function setStatus(node, state, text) {
   }
 }
 
+// собирает метаданные тайтла для команд mark_title_viewed и add_to_later (sync.rs)
+export function buildTitleMetaPayload(item) {
+  return {
+    id: item.id,
+    media_type: item.media_type,
+    title: item.title ?? "",
+    original_title: item.original_title ?? "",
+    year: item.year ?? null,
+    poster_url: item.poster_url ?? null,
+  };
+}
+
 // формирует VideoQuery для команды get_video_sources; для сериалов подставляет год сезона
 export function buildVideoQuery(details, season = null) {
   const knownSeasons = (details.season_list || [])
