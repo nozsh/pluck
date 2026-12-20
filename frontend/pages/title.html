@@ -42,7 +42,7 @@
               <img id="title-poster" class="title-hero__poster-img bp-img--cover" alt="" hidden />
               <span id="title-poster-placeholder" class="title-hero__placeholder bp-meta" hidden>NO POSTER</span>
             </div>
-            <!-- добавление тайтла в "Потом" или удаление из "Смотрю" (renderTitleAction в title.js) -->
+            <!-- кнопка под постером: добавить в "Потом" или убрать из "Потом"/"Смотрю" (renderTitleAction в title.js) -->
             <button id="btn-title-later" class="bp-btn bp-btn--sm bp-btn--block bp-mt-3" type="button">+ Добавить</button>
           </div>
 
@@ -110,7 +110,7 @@
 
       <div class="bp-hatch"></div>
 
-      <!-- для сериалов: выбор сезона и серии, серия помечается по timecodes -->
+      <!-- для сериалов: выбор сезона и серии; просмотренные и начатые серии помечаются по timecodes -->
       <div id="video-seasons-wrap" class="video-filter-group bp-col bp-gap-2" hidden>
         <span class="video-filter-group__label bp-meta">Сезоны</span>
         <div id="video-seasons" class="video-filter-bar bp-cluster bp-gap-1" data-role="seasons"></div>
@@ -137,7 +137,7 @@
     </div>
   </div>
 
-  <!-- модальный плеер (player.js): видео, качества, субтитры, VLC и следующая серия -->
+  <!-- модальный плеер (player.js): ArtPlayer, передача в VLC и переход к следующей серии -->
   <dialog id="player-modal" class="bp-dialog--lg">
     <div class="bp-panel" style="border: 0">
       <div class="bp-panel-head bp-px-5">
@@ -148,11 +148,8 @@
       <div class="bp-panel-body">
         <div id="player-status" class="player-status" data-status="idle" hidden></div>
         <div class="bp-frame bp-frame--flush bp-frame--brackets">
-          <video id="player-video" class="player-video" controls playsinline></video>
+          <div id="player-mount" class="player-stage"></div>
         </div>
-        <div id="player-qualities" class="bp-cluster bp-gap-2 player-qualities" hidden></div>
-        <div id="player-qualities" class="bp-cluster bp-gap-2 player-qualities" hidden></div>
-        <div id="player-subtitles" class="bp-cluster bp-gap-2 player-subtitles" hidden></div>
       </div>
 
       <div class="bp-panel-foot bp-px-5">

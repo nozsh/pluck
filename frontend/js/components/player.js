@@ -1,5 +1,6 @@
-// модальный видеоплеер тайтла: разрешение потока через resolve_video_stream, качества и субтитры,
-// синхронизация прогресса с Lampac, переход к следующей серии и передача воспроизведения в VLC
+// модальный видеоплеер тайтла на базе ArtPlayer: запрос ссылки на поток через resolve_video_stream,
+// качества и субтитры в панели плеера, синхронизация прогресса с Lampac,
+// переход к следующей серии и передача воспроизведения в VLC
 import { invoke } from "../store.js";
 import { fmtClock, setStatus, buildVideoQuery } from "../utils/media.js";
 import {
@@ -24,6 +25,14 @@ import {
 // подсказка горячих клавиш, выводимая рядом с качеством в подвале плеера
 const PLAYER_HINTS = "F экран · ←/→ перемотка · ↑/↓ звук · ESC выход";
 
+// синхронизирует полноэкранный режим ArtPlayer с окном Tauri в обход проблем WebView2 на Windows
+async function syncTauriFullscreen(isFullscreen) {
+  try {
+    const win = window.__TAURI__?.window?.getCurrentWindow?.();
+    if (win) await win.setFullscreen(Boolean(isFullscreen));
+  } catch (_) {}
+}
+
 // создает плеер и привязывает DOM-элементы модального окна; playerNavSeq отсекает устаревшие ответы IPC
 export function createPlayer({
   el,
@@ -36,6 +45,105 @@ export function createPlayer({
   onSyncUpdated,
   onEpisodeSwitched,
 }) {
+  if (!window.Artplayer) {
+    throw new Error("Не загружен frontend/js/vendor/artplayer.min.js");
+  }
+
+  // отключаем встроенные хоткеи ArtPlayer, чтобы они не конфликтовали с handlePlayerKeydown и dialog
+  const art = new window.Artplayer({
+    container: el.playerMount,
+    url: "",
+    volume: 1,
+    autoplay: false,
+    pip: false,
+    setting: true,
+    playbackRate: true,
+    aspectRatio: true,
+    subtitleOffset: false,
+    fullscreen: true,
+    fullscreenWeb: false,
+    playsInline: true,
+    hotkey: false,
+    theme: "#3fe0c6",
+    lang: "ru",
+  });
+
+  const videoEl = art.video;
+  let lastFullscreenExitAt = 0;
+
+  art.on("fullscreen", (state) => {
+    if (!state) lastFullscreenExitAt = Date.now();
+    syncTauriFullscreen(state);
+  });
+
+  // заменяем встроенную обработку клика по видео, чтобы двойной клик не ставил паузу
+  const playerEl = art.template?.$player;
+  const DBLCLICK_DELAY_MS = 150;
+  let clickToggleTimer = null;
+
+  function clearClickToggleTimer() {
+    if (clickToggleTimer !== null) {
+      clearTimeout(clickToggleTimer);
+      clickToggleTimer = null;
+    }
+  }
+
+  function isVideoSurfaceTarget(target) {
+    if (target === videoEl) return true;
+    const maskEl = art.template?.$mask;
+    return Boolean(maskEl && maskEl.contains(target));
+  }
+
+  function handleVideoSurfaceClick(e) {
+    if (e.button !== 0 || !isVideoSurfaceTarget(e.target)) return;
+
+    // перехватываем клик до встроенных обработчиков ArtPlayer
+    e.stopImmediatePropagation();
+    e.stopPropagation();
+
+    if (art.setting.show || art.contextmenu.show) {
+      art.setting.show = false;
+      art.contextmenu.show = false;
+      clearClickToggleTimer();
+      return;
+    }
+
+    // пока видео отдано в VLC, клики по области видео игнорируем
+    if (playSession?.vlcHandedOff || activeModalVlcSessionId !== null) {
+      clearClickToggleTimer();
+      return;
+    }
+
+    // быстрый двойной клик: отменяем отложенную паузу и переключаем fullscreen
+    if (clickToggleTimer !== null) {
+      clearClickToggleTimer();
+      art.fullscreen = !art.fullscreen;
+      return;
+    }
+
+    // медленный двойной клик: откатываем уже сработавшую паузу и переключаем fullscreen
+    if (e.detail === 2) {
+      art.toggle();
+      art.fullscreen = !art.fullscreen;
+      return;
+    }
+
+    clickToggleTimer = setTimeout(() => {
+      clickToggleTimer = null;
+      art.toggle();
+    }, DBLCLICK_DELAY_MS);
+  }
+
+  function handleVideoSurfaceDblClick(e) {
+    if (!isVideoSurfaceTarget(e.target)) return;
+    // блокируем встроенный dblclick ArtPlayer, чтобы fullscreen не переключился дважды
+    e.stopImmediatePropagation();
+    e.stopPropagation();
+  }
+
+  playerEl?.addEventListener("click", handleVideoSurfaceClick, true);
+  playerEl?.addEventListener("dblclick", handleVideoSurfaceDblClick, true);
+
   let playSession = null;
   let currentStream = null;
   let vlcAvailable = false;
@@ -52,7 +160,7 @@ export function createPlayer({
     el.playerFootMeta.textContent = `КАЧЕСТВО: ${quality} · ${PLAYER_HINTS}`;
   }
 
-  // показывает кнопку VLC только когда VLC доступен и у потока есть ссылка
+  // показывает кнопку VLC, только если VLC доступен и у потока есть ссылка
   function updateVlcButton() {
     if (!el.btnOpenVlc) return;
     el.btnOpenVlc.hidden = !(vlcAvailable && currentStream?.url);
@@ -67,10 +175,9 @@ export function createPlayer({
 
   let subtitlesCtrl = null;
 
-  // движок отвечает за подключение потока и панель качеств; ошибки показываем в статусе плеера
+  // движок отвечает за подключение потока и меню качеств; ошибки показываем в статусе плеера
   const engine = createStreamEngine({
-    videoEl: el.playerVideo,
-    qualitiesEl: el.playerQualities,
+    art,
     isValidSeq,
     onFootMeta: setPlayerFootMeta,
     onSubtitlesUpdated: (activeKey) => subtitlesCtrl?.render(activeKey),
@@ -84,10 +191,35 @@ export function createPlayer({
     },
   });
 
+  // перехватываем video.play: во время привязки потока ставим запуск в очередь,
+  // а AbortError подавляем, чтобы ArtPlayer не ронял unhandled rejection
+  const nativeVideoPlay = videoEl.play.bind(videoEl);
+  videoEl.play = function safeVideoPlay() {
+    if (engine.isInitializing()) {
+      engine.requestPlay();
+      return Promise.resolve();
+    }
+    // при запущенном VLC видео остановлено, поэтому блокируем play до возврата из VLC
+    if (
+      !currentStream?.url ||
+      playSession?.vlcHandedOff ||
+      activeModalVlcSessionId !== null
+    ) {
+      return Promise.resolve();
+    }
+    const res = nativeVideoPlay();
+    if (res && typeof res.catch === "function") {
+      return res.catch((err) => {
+        if (err?.name === "AbortError") return;
+        throw err;
+      });
+    }
+    return res;
+  };
+
   // контроллер субтитров получает ленивые геттеры HLS/DASH, чтобы видеть текущие дорожки движка
   subtitlesCtrl = createSubtitlesController({
-    videoEl: el.playerVideo,
-    containerEl: el.playerSubtitles,
+    art,
     isValidSeq,
     getHls: engine.getHls,
     getDash: engine.getDash,
@@ -99,12 +231,15 @@ export function createPlayer({
     const details = getDetails();
     if (!s || !details || s.vlcHandedOff) return Promise.resolve();
 
-    const v = el.playerVideo;
     const payloadBase = buildWatchPayloadBase(details, getVideoFeed(), s);
 
     return commitWatchProgress(s, payloadBase, {
-      cur: Number.isFinite(v.currentTime) ? v.currentTime : s.lastKnownTime,
-      dur: Number.isFinite(v.duration) ? v.duration : s.lastKnownDuration,
+      cur: Number.isFinite(videoEl.currentTime)
+        ? videoEl.currentTime
+        : s.lastKnownTime,
+      dur: Number.isFinite(videoEl.duration)
+        ? videoEl.duration
+        : s.lastKnownDuration,
       forceCompleted,
       onSync: (updated) => {
         if (!isDestroyed()) onSyncUpdated(updated);
@@ -114,7 +249,10 @@ export function createPlayer({
 
   // подключает текущий поток с восстановлением позиции и подгружает внешние субтитры
   function attachCurrentStream(resumeTime, seq, autoPlay = true) {
-    if (!currentStream?.info) return;
+    if (!currentStream?.info) {
+      art.loading.show = false;
+      return;
+    }
     currentStream.hadError = false;
     el.btnOpenVlc?.classList.remove("bp-btn--primary");
     updateVlcButton();
@@ -145,11 +283,12 @@ export function createPlayer({
     autoEnableSub,
   ) {
     engine.renderExplicitQualities(qualities, activeUrl, async (item) => {
-      const seq = playerNavSeq;
+      // переключаем качество с новым seq, чтобы отсечь устаревший ответ probe_stream
+      const seq = ++playerNavSeq;
       const wasInVlc = activeModalVlcSessionId !== null;
       const t = wasInVlc
         ? playSession?.lastKnownTime || 0
-        : el.playerVideo.currentTime || 0;
+        : videoEl.currentTime || 0;
 
       if (wasInVlc) {
         const oldId = activeModalVlcSessionId;
@@ -158,28 +297,46 @@ export function createPlayer({
       }
 
       setPlayerFootMeta(item.label);
+      art.loading.show = true;
       setStatus(el.playerStatus, "busy", `Переключаю на ${item.label}...`);
-      const probed = await invoke("probe_stream", { url: item.url });
-      if (!isValidSeq(seq)) return;
 
-      currentStream = probed.url
-        ? {
-            url: probed.url,
-            info: probed,
-            subtitles,
-            autoEnableSub,
-            hadError: false,
-            preferredQuality: null,
-          }
-        : null;
-      renderExplicitQualitiesFor(qualities, item.url, subtitles, autoEnableSub);
+      try {
+        const probed = await invoke("probe_stream", { url: item.url });
+        if (!isValidSeq(seq)) return;
 
-      if (wasInVlc && vlcAvailable && currentStream?.url) {
-        if (playSession) playSession.lastKnownTime = t;
-        await openCurrentInVlc();
-      } else {
-        setStatus(el.playerStatus, "ok", "");
-        attachCurrentStream(t, seq, true);
+        currentStream = probed.url
+          ? {
+              url: probed.url,
+              info: probed,
+              subtitles,
+              autoEnableSub,
+              hadError: false,
+              preferredQuality: null,
+            }
+          : null;
+        renderExplicitQualitiesFor(
+          qualities,
+          item.url,
+          subtitles,
+          autoEnableSub,
+        );
+
+        if (wasInVlc && vlcAvailable && currentStream?.url) {
+          art.loading.show = false;
+          if (playSession) playSession.lastKnownTime = t;
+          await openCurrentInVlc();
+        } else {
+          setStatus(el.playerStatus, "ok", "");
+          attachCurrentStream(t, seq, true);
+        }
+      } catch (err) {
+        if (!isValidSeq(seq)) return;
+        art.loading.show = false;
+        setStatus(
+          el.playerStatus,
+          "error",
+          `Не удалось переключить качество: ${err}`,
+        );
       }
     });
   }
@@ -192,8 +349,8 @@ export function createPlayer({
     if (!currentStream?.url || !s || !details) return;
 
     const seq = playerNavSeq;
-    const v = el.playerVideo;
-    if (!v.paused) v.pause();
+    if (!videoEl.paused) videoEl.pause();
+    art.loading.show = false;
 
     if (activeModalVlcSessionId !== null) {
       const oldId = activeModalVlcSessionId;
@@ -202,7 +359,9 @@ export function createPlayer({
       if (!isValidSeq(seq)) return;
     }
 
-    const videoCur = Number.isFinite(v.currentTime) ? v.currentTime : 0;
+    const videoCur = Number.isFinite(videoEl.currentTime)
+      ? videoEl.currentTime
+      : 0;
     const startTime =
       videoCur >= 5
         ? videoCur
@@ -461,6 +620,7 @@ export function createPlayer({
 
       if (target.isNextSeason) {
         engine.stop();
+        art.loading.show = true;
         const sTag = `S${String(target.season).padStart(2, "0")}`;
         el.playerTitle.textContent = `Загрузка ${sTag}...`;
         setStatus(
@@ -475,6 +635,7 @@ export function createPlayer({
         if (!isValidSeq(seq)) return;
 
         if (!newFeed.sources || newFeed.sources.length === 0) {
+          art.loading.show = false;
           setStatus(
             el.playerStatus,
             "error",
@@ -497,6 +658,7 @@ export function createPlayer({
         targetEpisode,
       );
       if (!nextSrc) {
+        art.loading.show = false;
         const tag = `S${String(target.season).padStart(2, "0")}E${String(targetEpisode).padStart(2, "0")}`;
         setStatus(
           el.playerStatus,
@@ -516,6 +678,7 @@ export function createPlayer({
       await open(nextSrc, { openInVlc: wasInVlc });
     } catch (err) {
       if (!isValidSeq(seq)) return;
+      art.loading.show = false;
       setStatus(
         el.playerStatus,
         "error",
@@ -532,17 +695,16 @@ export function createPlayer({
   // события <video>, клавиатура и жизненный цикл модального окна
 
   // на каждом тике считаем реально просмотренное время и сохраняем прогресс по порогу или при завершении
-  el.playerVideo.addEventListener("timeupdate", () => {
+  videoEl.addEventListener("timeupdate", () => {
     const s = playSession;
-    const v = el.playerVideo;
     if (!s || s.vlcHandedOff || engine.isPendingResumeSeek()) return;
 
-    const cur = v.currentTime || 0;
-    const dur = v.duration || 0;
+    const cur = videoEl.currentTime || 0;
+    const dur = videoEl.duration || 0;
     if (!Number.isFinite(dur) || dur <= 0) return;
 
     recordProgressTick(s, cur, dur, {
-      isPlaying: !v.paused && !v.ended && v.readyState >= 3,
+      isPlaying: !videoEl.paused && !videoEl.ended && videoEl.readyState >= 3,
       maxDt: 2.5,
     });
 
@@ -562,22 +724,22 @@ export function createPlayer({
   });
 
   // фиксируем прогресс на паузе, только если слот уже был сохранен хотя бы раз
-  el.playerVideo.addEventListener("pause", () => {
+  videoEl.addEventListener("pause", () => {
     if (playSession?.committed && !engine.isPendingResumeSeek()) {
       flushSessionProgress(false);
     }
   });
 
   // сбрасываем prevTickTime после перемотки, чтобы не начислить лишние просмотренные секунды
-  el.playerVideo.addEventListener("seeked", () => {
+  videoEl.addEventListener("seeked", () => {
     if (playSession && !engine.isPendingResumeSeek()) {
-      playSession.prevTickTime = el.playerVideo.currentTime || 0;
+      playSession.prevTickTime = videoEl.currentTime || 0;
       if (playSession.committed) flushSessionProgress(false);
     }
   });
 
   // на завершении подсвечиваем следующую серию и отправляем completed=true
-  el.playerVideo.addEventListener("ended", () => {
+  videoEl.addEventListener("ended", () => {
     if (!el.btnNextEp.hidden) {
       el.btnNextEp.classList.add("bp-btn--primary");
     }
@@ -587,9 +749,10 @@ export function createPlayer({
   });
 
   // нулевой videoWidth при готовом потоке обычно означает неподдерживаемый кодек или DMA-BUF в WebKitGTK
-  el.playerVideo.addEventListener("loadeddata", () => {
-    if (el.playerVideo.videoWidth === 0 && el.playerVideo.readyState >= 2) {
-      if (currentStream) currentStream.hadError = true;
+  videoEl.addEventListener("loadeddata", () => {
+    if (!currentStream || playSession?.vlcHandedOff) return;
+    if (videoEl.videoWidth === 0 && videoEl.readyState >= 2) {
+      currentStream.hadError = true;
       if (vlcAvailable && !engine.isDashActive()) {
         el.btnOpenVlc?.classList.add("bp-btn--primary");
       }
@@ -602,10 +765,13 @@ export function createPlayer({
   });
 
   // фатальная ошибка MediaError: помечаем поток сломанным и предлагаем VLC как запасной вариант
-  el.playerVideo.addEventListener("error", () => {
+  videoEl.addEventListener("error", () => {
+    if (!currentStream || playSession?.vlcHandedOff) return;
     engine.clearPendingResumeSeek();
-    if (currentStream) currentStream.hadError = true;
-    const code = el.playerVideo.error?.code;
+    engine.clearInitializing();
+    art.loading.show = false;
+    currentStream.hadError = true;
+    const code = videoEl.error?.code;
     if (vlcAvailable && !engine.isDashActive()) {
       el.btnOpenVlc?.classList.add("bp-btn--primary");
     }
@@ -626,22 +792,24 @@ export function createPlayer({
   el.btnOpenVlc?.addEventListener("click", openCurrentInVlc);
   el.btnNextEp.addEventListener("click", goToNextEpisode);
 
-  // горячие клавиши плеера: пробел/K пауза, стрелки перемотка и громкость,
-  // Shift+N следующая серия, M звук, F полноэкранный режим, цифры переход по 10% длительности
+  // горячие клавиши плеера обрабатываются через API ArtPlayer, чтобы показывать встроенные уведомления
   function handlePlayerKeydown(e) {
     if (!el.modal.open) return;
     const tag = e.target?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
-    const v = el.playerVideo;
+    // пока видео отдано в VLC, оставляем только переход на следующую серию
+    const vlcActive =
+      Boolean(playSession?.vlcHandedOff) || activeModalVlcSessionId !== null;
+    if (vlcActive && !(e.code === "KeyN" && e.shiftKey)) return;
+
     const step = e.shiftKey ? 30 : 10;
 
     switch (e.code) {
       case "Space":
       case "KeyK":
         e.preventDefault();
-        if (v.paused) v.play().catch(() => {});
-        else v.pause();
+        art.toggle();
         break;
       case "KeyN":
         if (e.shiftKey && nextEpisodeTarget) {
@@ -651,45 +819,35 @@ export function createPlayer({
         break;
       case "ArrowLeft":
         e.preventDefault();
-        v.currentTime = Math.max(0, (v.currentTime || 0) - step);
+        art.backward = step;
         break;
       case "ArrowRight":
         e.preventDefault();
-        if (Number.isFinite(v.duration)) {
-          v.currentTime = Math.min(v.duration, (v.currentTime || 0) + step);
-        } else {
-          v.currentTime = (v.currentTime || 0) + step;
-        }
+        art.forward = step;
         break;
       case "ArrowUp":
         e.preventDefault();
-        v.muted = false;
-        v.volume = Math.min(1, Number((v.volume + 0.05).toFixed(2)));
+        art.muted = false;
+        art.volume = Math.min(1, Number((art.volume + 0.05).toFixed(2)));
         break;
       case "ArrowDown":
         e.preventDefault();
-        v.volume = Math.max(0, Number((v.volume - 0.05).toFixed(2)));
+        art.volume = Math.max(0, Number((art.volume - 0.05).toFixed(2)));
         break;
       case "KeyM":
         e.preventDefault();
-        v.muted = !v.muted;
+        art.muted = !art.muted;
         break;
       case "KeyF":
         e.preventDefault();
-        if (document.fullscreenElement) {
-          document.exitFullscreen().catch(() => {});
-        } else {
-          (v.requestFullscreen ? v : el.modal)
-            .requestFullscreen()
-            .catch(() => {});
-        }
+        art.fullscreen = !art.fullscreen;
         break;
       default:
-        if (e.code.startsWith("Digit") && Number.isFinite(v.duration)) {
+        if (e.code.startsWith("Digit") && Number.isFinite(videoEl.duration)) {
           const digit = Number(e.code.slice(5));
           if (!Number.isNaN(digit)) {
             e.preventDefault();
-            v.currentTime = (v.duration * digit) / 10;
+            art.seek = (videoEl.duration * digit) / 10;
           }
         }
         break;
@@ -697,6 +855,16 @@ export function createPlayer({
   }
 
   window.addEventListener("keydown", handlePlayerKeydown);
+
+  // игнорируем cancel сразу после выхода из fullscreen, чтобы ESC не закрыл диалог
+  el.modal.addEventListener("cancel", (e) => {
+    if (art.fullscreen) {
+      e.preventDefault();
+      art.fullscreen = false;
+    } else if (Date.now() - lastFullscreenExitAt < 250) {
+      e.preventDefault();
+    }
+  });
 
   for (const closeBtn of el.modal.querySelectorAll("[data-close]")) {
     closeBtn.addEventListener("click", () => {
@@ -706,6 +874,7 @@ export function createPlayer({
 
   // при закрытии окна фиксируем прогресс, останавливаем движок и выходим из fullscreen
   el.modal.addEventListener("close", () => {
+    clearClickToggleTimer();
     playerNavSeq += 1;
     activeModalVlcSessionId = null;
     if (playSession?.committed) {
@@ -714,8 +883,11 @@ export function createPlayer({
     playSession = null;
     currentStream = null;
     updateVlcButton();
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
+    art.loading.show = false;
+    if (art.fullscreen) {
+      art.fullscreen = false;
+    } else {
+      syncTauriFullscreen(false);
     }
     engine.stop();
   });
@@ -778,7 +950,10 @@ export function createPlayer({
     if (!el.modal.open) {
       el.modal.showModal();
     }
-    el.playerVideo.focus();
+    // уведомляем ArtPlayer о пересчете размеров после показа dialog
+    requestAnimationFrame(() => art.emit("resize"));
+    art.loading.show = true;
+    videoEl.focus({ preventScroll: true });
 
     setStatus(el.playerStatus, "busy", "Получаю ссылку на поток...");
 
@@ -822,9 +997,10 @@ export function createPlayer({
 
       // при переходе серии из VLC открываем новый поток сразу в VLC, если ответ валиден
       if (openInVlc && vlcAvailable && currentStream?.url && !isBadResponse) {
-        el.playerVideo.autoplay = false;
-        el.playerVideo.removeAttribute("autoplay");
-        el.playerVideo.pause();
+        art.loading.show = false;
+        videoEl.autoplay = false;
+        videoEl.removeAttribute("autoplay");
+        videoEl.pause();
         await openCurrentInVlc();
         return;
       }
@@ -833,12 +1009,16 @@ export function createPlayer({
       attachCurrentStream(savedTime, seq, true);
     } catch (err) {
       if (!isValidSeq(seq)) return;
+      art.loading.show = false;
       setStatus(el.playerStatus, "error", `Не удалось запустить поток: ${err}`);
     }
   }
 
-  // снимает обработчики и останавливает движок при уходе со страницы тайтла
+  // снимает обработчики, останавливает движок и уничтожает инстанс ArtPlayer при уходе со страницы
   function destroy() {
+    clearClickToggleTimer();
+    playerEl?.removeEventListener("click", handleVideoSurfaceClick, true);
+    playerEl?.removeEventListener("dblclick", handleVideoSurfaceDblClick, true);
     playerNavSeq += 1;
     activeModalVlcSessionId = null;
     window.removeEventListener("keydown", handlePlayerKeydown);
@@ -848,7 +1028,10 @@ export function createPlayer({
     playSession = null;
     currentStream = null;
     engine.stop();
+    subtitlesCtrl.destroy();
+    syncTauriFullscreen(false);
     if (el.modal.open) el.modal.close();
+    art.destroy(false);
   }
 
   return { open, destroy };

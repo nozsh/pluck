@@ -1,32 +1,126 @@
-// контроллер субтитров плеера: внешние WebVTT через fetch_subtitle_vtt, дорожки HLS/DASH
-// и переключение активного трека на элементе <video>
+// контроллер субтитров плеера: внешние WebVTT через fetch_subtitle_vtt, дорожки HLS/DASH,
+// выбор активного трека в панели ArtPlayer и собственный слой отрисовки реплик
 import { invoke } from "../../store.js";
 
-// создает контроллер с ленивыми геттерами движков HLS и DASH из engines.js
+const SUB_CONTROL_NAME = "pluck-subtitles";
+
+// обновляет или добавляет контрол в панели ArtPlayer
+function setControl(art, option) {
+  if (!art?.controls) return;
+  if (art.controls[option.name]) {
+    art.controls.update(option);
+  } else {
+    art.controls.add(option);
+  }
+}
+
+// удаляет контрол из панели ArtPlayer, если он смонтирован
+function removeControl(art, name) {
+  if (art?.controls?.[name]) {
+    art.controls.remove(name);
+  }
+}
+
+// создает контроллер субтитров с привязкой к ArtPlayer и ленивыми геттерами HLS/DASH из engines.js
 export function createSubtitlesController({
-  videoEl,
-  containerEl,
+  art,
   isValidSeq,
   getHls,
   getDash,
 }) {
+  const videoEl = art.video;
+  const hostEl = art.template?.$player || art.template?.$root;
+  const overlayEl = document.createElement("div");
+  overlayEl.className = "pluck-subtitles";
+  overlayEl.hidden = true;
+  hostEl?.appendChild(overlayEl);
+
+  const boundTracks = new WeakSet();
   let activeSubBlobUrls = [];
   let loadedExternalTracks = [];
+  let currentKey = "off";
 
-  // освобождает blob-URL внешних субтитров и очищает контейнер кнопок
-  function clear() {
-    for (const u of activeSubBlobUrls) {
-      URL.revokeObjectURL(u);
-    }
-    activeSubBlobUrls = [];
-    loadedExternalTracks = [];
-    containerEl.hidden = true;
-    containerEl.replaceChildren();
+  // сбрасывает слой реплик перед обновлением или отключением субтитров
+  function clearOverlay() {
+    overlayEl.hidden = true;
+    overlayEl.replaceChildren();
   }
 
-  // собирает кнопки SUB: OFF, внешних, HLS и DASH дорожек, скрывая панель без вариантов
-  function render(activeKey = "off") {
-    const options = [{ key: "off", label: "SUB: OFF" }];
+  // собирает активные реплики выбранной дорожки (внешней, HLS или DASH) и рисует их в слое
+  function syncActiveCues() {
+    if (currentKey === "off") {
+      clearOverlay();
+      return;
+    }
+
+    const activeTracks = [];
+    if (currentKey.startsWith("ext:")) {
+      const idx = Number(currentKey.slice(4));
+      const item = loadedExternalTracks[idx];
+      if (item?.track) activeTracks.push(item.track);
+    } else if (videoEl.textTracks) {
+      const externalSet = new Set(loadedExternalTracks.map((i) => i.track));
+      for (const track of videoEl.textTracks) {
+        if (externalSet.has(track)) continue;
+        if (track.mode === "showing") activeTracks.push(track);
+      }
+    }
+
+    const nodes = [];
+    for (const track of activeTracks) {
+      const cues = track.activeCues;
+      if (!cues || cues.length === 0) continue;
+      for (const cue of cues) {
+        const rawText = (cue.text || "").trim();
+        if (!rawText) continue;
+
+        const line = document.createElement("span");
+        line.className = "pluck-subtitles__line";
+        if (typeof cue.getCueAsHTML === "function") {
+          line.appendChild(cue.getCueAsHTML());
+        } else {
+          line.textContent = rawText;
+        }
+        nodes.push(line);
+      }
+    }
+
+    if (nodes.length === 0) {
+      clearOverlay();
+      return;
+    }
+
+    overlayEl.replaceChildren(...nodes);
+    overlayEl.hidden = false;
+  }
+
+  // подписывает дорожку video на cuechange, чтобы слой реплик обновлялся сразу
+  function bindTrack(track) {
+    if (!track || boundTracks.has(track)) return;
+    boundTracks.add(track);
+    track.addEventListener("cuechange", syncActiveCues);
+  }
+
+  function bindAllVideoTracks() {
+    if (!videoEl.textTracks) return;
+    for (const track of videoEl.textTracks) {
+      bindTrack(track);
+    }
+  }
+
+  const onTrackAdded = (ev) => {
+    bindTrack(ev?.track);
+    syncActiveCues();
+  };
+
+  bindAllVideoTracks();
+  videoEl.textTracks?.addEventListener?.("addtrack", onTrackAdded);
+  videoEl.textTracks?.addEventListener?.("change", syncActiveCues);
+  videoEl.addEventListener("seeked", syncActiveCues);
+
+  // собирает доступные варианты: выкл, внешние WebVTT, HLS и DASH дорожки
+  function collectOptions() {
+    const options = [{ key: "off", label: "Выкл" }];
 
     loadedExternalTracks.forEach((item, i) => {
       options.push({ key: `ext:${i}`, label: item.label });
@@ -51,28 +145,13 @@ export function createSubtitlesController({
       });
     }
 
-    if (options.length <= 1) {
-      containerEl.hidden = true;
-      containerEl.replaceChildren();
-      return;
-    }
-
-    const buttons = options.map((opt) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "bp-btn bp-btn--sm";
-      btn.textContent = opt.label;
-      btn.dataset.active = String(opt.key === activeKey);
-      btn.addEventListener("click", () => select(opt.key));
-      return btn;
-    });
-
-    containerEl.replaceChildren(...buttons);
-    containerEl.hidden = false;
+    return options;
   }
 
-  // выключает все дорожки и включает выбранную (внешнюю, HLS или DASH)
-  function select(key) {
+  // отключает прежнюю дорожку и включает выбранную, не пересобирая меню в панели ArtPlayer
+  function applySelection(key) {
+    currentKey = key;
+
     for (const item of loadedExternalTracks) {
       item.track.mode = "disabled";
     }
@@ -88,7 +167,10 @@ export function createSubtitlesController({
     if (key.startsWith("ext:")) {
       const idx = Number(key.slice(4));
       const item = loadedExternalTracks[idx];
-      if (item) item.track.mode = "showing";
+      if (item) {
+        // режим hidden загружает реплики и отправляет cuechange без нативной отрисовки браузера
+        item.track.mode = "hidden";
+      }
     } else if (key.startsWith("hls:") && hls) {
       hls.subtitleTrack = Number(key.slice(4));
     } else if (
@@ -99,6 +181,60 @@ export function createSubtitlesController({
       dash.setTextTrack(Number(key.slice(5)));
     }
 
+    bindAllVideoTracks();
+    syncActiveCues();
+  }
+
+  // удаляет добавленные track-элементы, освобождает blob-URL и убирает контрол из панели ArtPlayer
+  function clear() {
+    currentKey = "off";
+    clearOverlay();
+    for (const item of loadedExternalTracks) {
+      item.track.mode = "disabled";
+      item.trackEl.remove();
+    }
+    for (const u of activeSubBlobUrls) {
+      URL.revokeObjectURL(u);
+    }
+    activeSubBlobUrls = [];
+    loadedExternalTracks = [];
+    removeControl(art, SUB_CONTROL_NAME);
+  }
+
+  // обновляет список субтитров в панели ArtPlayer или убирает контрол, если вариантов нет
+  function render(activeKey = null) {
+    const options = collectOptions();
+    if (options.length <= 1) {
+      removeControl(art, SUB_CONTROL_NAME);
+      return;
+    }
+
+    const desiredKey = activeKey ?? currentKey;
+    const validKey = options.some((o) => o.key === desiredKey)
+      ? desiredKey
+      : "off";
+    currentKey = validKey;
+
+    setControl(art, {
+      name: SUB_CONTROL_NAME,
+      position: "right",
+      index: 12,
+      html: validKey === "off" ? "SUB" : "SUB: ON",
+      selector: options.map((opt) => ({
+        default: opt.key === validKey,
+        html: opt.label,
+        key: opt.key,
+      })),
+      onSelect(item) {
+        applySelection(item.key);
+        return item.key === "off" ? "SUB" : "SUB: ON";
+      },
+    });
+  }
+
+  // программно выбирает дорожку и синхронизирует состояние кнопки в панели плеера
+  function select(key) {
+    applySelection(key);
     render(key);
   }
 
@@ -134,11 +270,17 @@ export function createSubtitlesController({
       trackEl.kind = "subtitles";
       trackEl.label = res.label;
       trackEl.src = blobUrl;
+      trackEl.addEventListener("load", syncActiveCues);
       videoEl.appendChild(trackEl);
 
       const idx = loadedExternalTracks.length;
-      loadedExternalTracks.push({ label: res.label, track: trackEl.track });
+      loadedExternalTracks.push({
+        label: res.label,
+        trackEl,
+        track: trackEl.track,
+      });
       trackEl.track.mode = "disabled";
+      bindTrack(trackEl.track);
 
       const key = `ext:${idx}`;
       if (!firstKey) firstKey = key;
@@ -149,9 +291,18 @@ export function createSubtitlesController({
     if (autoEnable && (ruKey || firstKey)) {
       select(ruKey || firstKey);
     } else {
-      render("off");
+      render();
     }
   }
 
-  return { clear, render, select, loadExternal };
+  // снимает обработчики дорожек и удаляет DOM-слой субтитров при уничтожении плеера
+  function destroy() {
+    clear();
+    videoEl.textTracks?.removeEventListener?.("addtrack", onTrackAdded);
+    videoEl.textTracks?.removeEventListener?.("change", syncActiveCues);
+    videoEl.removeEventListener("seeked", syncActiveCues);
+    overlayEl.remove();
+  }
+
+  return { clear, render, select, loadExternal, destroy };
 }

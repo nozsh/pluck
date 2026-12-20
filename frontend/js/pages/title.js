@@ -154,9 +154,7 @@ export function mount(root, params = {}) {
       modal: q("#player-modal"),
       playerTitle: q("#player-title"),
       playerStatus: q("#player-status"),
-      playerVideo: q("#player-video"),
-      playerQualities: q("#player-qualities"),
-      playerSubtitles: q("#player-subtitles"),
+      playerMount: q("#player-mount"),
       playerFootMeta: q("#player-foot-meta"),
       btnOpenVlc: q("#btn-player-open-vlc"),
       btnJumpSaved: q("#btn-player-jump-saved"),
@@ -232,7 +230,7 @@ export function mount(root, params = {}) {
     }
   }
 
-  // рисует состояние watching или is_viewed и соответствующие кнопки действий
+  // отрисовывает полосу продолжения просмотра для активной сессии или статуса "Просмотрено"
   function renderResumeBar() {
     if (!titleSync || !details) {
       el.resumeBar.hidden = true;

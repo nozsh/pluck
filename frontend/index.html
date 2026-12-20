@@ -53,9 +53,11 @@
 
     <main id="view"</main>
 
-    <!-- потоковые библиотеки подключаются глобально до роутера: engines.js берет их из window -->
+    <!-- библиотеки HLS и DASH подключаются глобально до роутера: engines.js берет их из window -->
     <script src="./js/vendor/hls.min.js"></script>
     <script src="./js/vendor/dash.all.min.js"></script>
+    <!-- ArtPlayer подключается глобально до роутера: player.js берет конструктор из window -->
+    <script src="./js/vendor/artplayer.min.js"></script>
     <!-- точка входа SPA: router.js загружает шаблоны страниц в #view и поднимает store.js -->
     <script type="module" src="./js/router.js"></script>
   </body>

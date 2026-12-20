@@ -105,7 +105,7 @@ header.bp-topbar {
   z-index: 1;
 }
 
-/* постер фиксированной ширины 2:3; при отсутствии картинки показывается сетка с NO POSTER */
+/* постер формата 2:3 фиксированной ширины; без картинки показывается сетка с NO POSTER */
 .title-hero__poster {
   flex: 0 0 240px;
   width: 240px;
@@ -163,8 +163,7 @@ header.bp-topbar {
   min-height: 2.85rem;
 }
 
-/* блок актеров и карточек в лентах */
-/* плотная связка имени и роли под постером */
+/* плотная связка имени и роли под постером в карточках актеров и лент */
 .cast-card__body,
 .media-card__body {
   display: flex;
@@ -191,7 +190,7 @@ header.bp-topbar {
   overflow: hidden;
 }
 
-/* роль: мелкий приглушенный моно-подзаголовок в стиле чертежа */
+/* подпись: мелкий приглушенный моно-подзаголовок в стиле чертежа */
 .cast-card__role,
 .media-card__meta {
   margin: 0;
@@ -493,4 +492,88 @@ header.bp-topbar {
   background-color: rgba(255, 255, 255, 0.18);
   color: transparent;
   -webkit-text-fill-color: transparent;
+}
+
+/* контейнер ArtPlayer внутри модального окна тайтла */
+.player-stage {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 72vh;
+  background-color: #000;
+}
+
+.player-stage .art-video-player {
+  width: 100%;
+  height: 100%;
+  font-family: var(--bp-font-sans);
+}
+
+.player-stage .art-subtitle {
+  text-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.95),
+    0 0 8px rgba(0, 0, 0, 0.85);
+}
+
+/* скрываем нативные субтитры браузера, чтобы реплики рисовал только .pluck-subtitles */
+.player-stage video::-webkit-media-text-track-container,
+.player-stage video::-webkit-media-text-track-display {
+  display: none !important;
+  opacity: 0 !important;
+}
+
+.player-stage video::cue {
+  color: transparent !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  text-shadow: none !important;
+}
+
+/* собственный слой субтитров поверх плеера; при показе нижней панели поднимается выше */
+.pluck-subtitles {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 25;
+  width: min(86%, 920px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  pointer-events: none;
+  transition: bottom 0.2s ease;
+}
+
+.art-video-player.art-control-show .pluck-subtitles {
+  bottom: 60px;
+}
+
+/* адаптивный размер реплик в обычном окне, ограниченный для читаемости */
+.pluck-subtitles__line {
+  display: inline-block;
+  max-width: 100%;
+  padding: 3px 10px;
+  border-radius: 4px;
+  background-color: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-family: var(--bp-font-sans);
+  font-size: clamp(14px, 1.5vw, 19px);
+  line-height: 1.35;
+  white-space: pre-line;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+/* отступы и размер шрифта реплик в полноэкранном режиме */
+.art-video-player.art-fullscreen .pluck-subtitles {
+  bottom: 36px;
+}
+
+.art-video-player.art-fullscreen.art-control-show .pluck-subtitles {
+  bottom: 72px;
+}
+
+.art-video-player.art-fullscreen .pluck-subtitles__line {
+  font-size: clamp(18px, 1.9vw, 26px);
+  padding: 4px 14px;
 }

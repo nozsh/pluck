@@ -1,5 +1,25 @@
-// адаптер потокового движка плеера: выбирает MPEG-DASH, HLS или нативный <video>,
-// строит кнопки качеств и вычисляет цель для передачи потока в VLC
+// адаптер потокового движка плеера: выбирает MPEG-DASH, HLS или нативный <video> внутри ArtPlayer,
+// управляет меню качеств в панели плеера и вычисляет цель для передачи потока в VLC
+
+const QUALITY_CONTROL_NAME = "pluck-quality";
+
+// обновляет или добавляет контрол в панели ArtPlayer
+function setControl(art, option) {
+  if (!art?.controls) return;
+  if (art.controls[option.name]) {
+    art.controls.update(option);
+  } else {
+    art.controls.add(option);
+  }
+}
+
+// удаляет контрол из панели ArtPlayer, если он смонтирован
+function removeControl(art, name) {
+  if (art?.controls?.[name]) {
+    art.controls.remove(name);
+  }
+}
+
 // проверяет поддержку кодека через MediaSource; без API считает поток совместимым
 function isCodecSupported(videoCodec, mimeType = "video/mp4") {
   if (!videoCodec) return true;
@@ -10,7 +30,7 @@ function isCodecSupported(videoCodec, mimeType = "video/mp4") {
   return MediaSource.isTypeSupported(`${baseMime}; codecs="${videoCodec}"`);
 }
 
-// выбирает лучший уровень с приоритетом поддерживаемого кодека, затем высоты и битрейта
+// выбирает лучший уровень с приоритетом поддерживаемого кодека, затем по высоте и битрейту
 function pickBestCompatibleLevel(levels) {
   let bestIdx = -1;
   let bestScore = -1;
@@ -55,25 +75,54 @@ function getDashRepresentations(dash) {
   }));
 }
 
-// создает контроллер воспроизведения: attach/stop, панель качеств и безопасный seek;
+// создает потоковый движок для ArtPlayer: attach/stop, меню качеств и безопасный seek;
 // isValidSeq отсекает устаревшие колбэки движков после смены источника или закрытия плеера
 export function createStreamEngine({
-  videoEl,
-  qualitiesEl,
+  art,
   isValidSeq,
   onFootMeta,
   onSubtitlesUpdated,
   onFatalError,
   onClearSubtitles,
 }) {
+  const videoEl = art.video;
   let hlsInstance = null;
   let hlsSelectedLevel = -1;
   let dashInstance = null;
   let dashSelectedKey = "auto";
   let hasExplicitQualities = false;
   let pendingResumeSeek = false;
+  let initializing = false;
+  let wantPlay = false;
+  let cleanupInitListener = null;
 
-  // откатывает позицию так, чтобы не упираться в конец ролика (оставляет 15с запаса)
+  // монтирует выпадающее меню качеств в нижней панели ArtPlayer
+  function mountQualityControl(items, activeId, onPick) {
+    if (!items || items.length <= 1) {
+      removeControl(art, QUALITY_CONTROL_NAME);
+      return;
+    }
+
+    const active = items.find((item) => item.id === activeId) || items[0];
+
+    setControl(art, {
+      name: QUALITY_CONTROL_NAME,
+      position: "right",
+      index: 11,
+      html: active.label,
+      selector: items.map((item) => ({
+        default: item.id === active.id,
+        html: item.label,
+        payload: item,
+      })),
+      onSelect(selected) {
+        onPick(selected.payload);
+        return selected.html;
+      },
+    });
+  }
+
+  // ограничивает целевую позицию, чтобы не упираться в конец ролика (оставляет 15с запаса)
   function applySafeSeek(targetTime) {
     pendingResumeSeek = false;
     if (!targetTime || targetTime <= 0) return;
@@ -89,6 +138,11 @@ export function createStreamEngine({
   // останавливает активный движок, освобождает ресурсы и очищает видео и субтитры
   function stop() {
     pendingResumeSeek = false;
+    initializing = false;
+    wantPlay = false;
+    cleanupInitListener?.();
+    cleanupInitListener = null;
+    art.loading.show = false;
     videoEl.pause();
 
     if (hlsInstance) {
@@ -105,28 +159,29 @@ export function createStreamEngine({
     }
     dashSelectedKey = "auto";
 
+    if (!hasExplicitQualities) {
+      removeControl(art, QUALITY_CONTROL_NAME);
+    }
+
     onClearSubtitles?.();
 
-    const hadMedia =
-      videoEl.hasAttribute("src") || videoEl.childElementCount > 0;
-    if (hadMedia) {
+    if (videoEl.hasAttribute("src") || videoEl.currentSrc) {
       videoEl.removeAttribute("src");
-      videoEl.replaceChildren();
       videoEl.load();
     }
   }
 
-  // строит кнопки уровней HLS и запоминает выбор в сессии через onRememberQuality
+  // строит меню уровней HLS в панели ArtPlayer и запоминает выбор в сессии через onRememberQuality
   function renderHlsLevels(hls, onRememberQuality) {
     if (hasExplicitQualities || !hls || !hls.levels || hls.levels.length <= 1) {
       return;
     }
 
-    const activeIdx = hlsSelectedLevel;
-    const items = [{ label: "AUTO", idx: -1, height: 0 }];
+    const items = [{ id: "idx:-1", label: "AUTO", idx: -1, height: 0 }];
 
     const sorted = hls.levels
       .map((lvl, idx) => ({
+        id: `idx:${idx}`,
         idx,
         height: lvl.height || 0,
         bitrate: lvl.bitrate || 0,
@@ -137,31 +192,19 @@ export function createStreamEngine({
       .sort((a, b) => b.height - a.height || b.bitrate - a.bitrate);
 
     for (const s of sorted) {
-      items.push({ label: s.label, idx: s.idx, height: s.height });
+      items.push(s);
     }
 
-    const buttons = items.map((item) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "bp-btn bp-btn--sm";
-      btn.textContent = item.label;
-      btn.dataset.active = String(item.idx === activeIdx);
-      btn.addEventListener("click", () => {
-        hlsSelectedLevel = item.idx;
-        hls.currentLevel = item.idx;
-        onRememberQuality?.(
-          item.idx === -1
-            ? { mode: "auto" }
-            : { mode: "fixed", idx: item.idx, height: item.height || 0 },
-        );
-        onFootMeta(item.idx === -1 ? "AUTO" : item.label);
-        renderHlsLevels(hls, onRememberQuality);
-      });
-      return btn;
+    mountQualityControl(items, `idx:${hlsSelectedLevel}`, (item) => {
+      hlsSelectedLevel = item.idx;
+      hls.currentLevel = item.idx;
+      onRememberQuality?.(
+        item.idx === -1
+          ? { mode: "auto" }
+          : { mode: "fixed", idx: item.idx, height: item.height || 0 },
+      );
+      onFootMeta(item.idx === -1 ? "AUTO" : item.label);
     });
-
-    qualitiesEl.replaceChildren(...buttons);
-    qualitiesEl.hidden = false;
   }
 
   // переключает DASH на AUTO или фиксированное представление и запоминает выбор качества
@@ -204,7 +247,7 @@ export function createStreamEngine({
     onFootMeta(label);
   }
 
-  // группирует DASH-представления по высоте и выбирает в группе совместимый кодек
+  // группирует DASH-представления по высоте, выбирает совместимый кодек и строит меню в панели ArtPlayer
   function renderDashLevels(dash, onRememberQuality) {
     if (hasExplicitQualities || !dash) return;
     const reps = getDashRepresentations(dash);
@@ -231,9 +274,10 @@ export function createStreamEngine({
       }
     }
 
-    const items = [{ label: "AUTO", key: "auto", rep: null }];
+    const items = [{ id: "auto", label: "AUTO", key: "auto", rep: null }];
     for (const rep of byHeight.values()) {
       items.push({
+        id: rep.key,
         label: rep.height
           ? `${rep.height}p`
           : `${Math.round((rep.bitrate || 0) / 1000)}k`,
@@ -242,58 +286,39 @@ export function createStreamEngine({
       });
     }
 
-    const buttons = items.map((item) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "bp-btn bp-btn--sm";
-      btn.textContent = item.label;
-      btn.dataset.active = String(item.key === dashSelectedKey);
-      btn.addEventListener("click", () => {
-        applyDashRepresentation(dash, item.rep, onRememberQuality);
-        renderDashLevels(dash, onRememberQuality);
-      });
-      return btn;
+    mountQualityControl(items, dashSelectedKey, (item) => {
+      applyDashRepresentation(dash, item.rep, onRememberQuality);
     });
-
-    qualitiesEl.replaceChildren(...buttons);
-    qualitiesEl.hidden = false;
   }
 
-  // рисует явные качества из ответа балансера и скрывает панель, если вариант один
+  // строит меню явных качеств из ответа балансера и скрывает контрол, если вариант один
   function renderExplicitQualities(qualities, activeUrl, onPick) {
     const unique = [];
     const seenUrls = new Set();
     for (const item of qualities || []) {
       if (!item?.url || seenUrls.has(item.url)) continue;
       seenUrls.add(item.url);
-      unique.push(item);
+      unique.push({
+        id: item.url,
+        label: item.label,
+        url: item.url,
+        raw: item,
+      });
     }
 
     if (unique.length <= 1) {
       hasExplicitQualities = false;
-      qualitiesEl.hidden = true;
-      qualitiesEl.replaceChildren();
+      removeControl(art, QUALITY_CONTROL_NAME);
       return;
     }
 
     hasExplicitQualities = true;
-    const activeIdx = unique.findIndex((item) => item.url === activeUrl);
-    if (activeIdx >= 0) {
-      onFootMeta(unique[activeIdx].label);
-    }
+    const active = unique.find((item) => item.url === activeUrl) || unique[0];
+    onFootMeta(active.label);
 
-    const buttons = unique.map((item, idx) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "bp-btn bp-btn--sm";
-      btn.textContent = item.label;
-      btn.dataset.active = String(idx === activeIdx);
-      btn.addEventListener("click", () => onPick(item));
-      return btn;
+    mountQualityControl(unique, active.id, (picked) => {
+      onPick(picked.raw);
     });
-
-    qualitiesEl.replaceChildren(...buttons);
-    qualitiesEl.hidden = false;
   }
 
   // подключает поток: отсеивает ошибки HTTP/HTML, выбирает DASH, HLS или нативный video,
@@ -324,6 +349,7 @@ export function createStreamEngine({
     } = streamInfo;
 
     if (status && status >= 400) {
+      art.loading.show = false;
       onFatalError(
         `Источник вернул HTTP ${status}. Попробуй другой источник.`,
         {
@@ -333,6 +359,7 @@ export function createStreamEngine({
       return;
     }
     if (contentType && contentType.toLowerCase().includes("text/html")) {
+      art.loading.show = false;
       onFatalError(
         `Источник вернул HTML вместо видео (${contentType}). Попробуй другой источник.`,
         { suggestVlc: false },
@@ -357,6 +384,7 @@ export function createStreamEngine({
     const DashLib = window.dashjs;
 
     if (useDash && !DashLib) {
+      art.loading.show = false;
       onFatalError(
         "Не загружен frontend/js/vendor/dash.all.min.js — MPEG-DASH поток не может воспроизвестись.",
         { suggestVlc: false },
@@ -365,6 +393,7 @@ export function createStreamEngine({
     }
 
     if (useHls && !HlsLib) {
+      art.loading.show = false;
       onFatalError(
         "Не загружен frontend/js/vendor/hls.min.js — HLS-поток не может воспроизвестись.",
         { suggestVlc: false },
@@ -377,11 +406,29 @@ export function createStreamEngine({
       pendingResumeSeek = true;
     }
 
-    const syncInitialState = () => {
+    // держим флаг initializing до loadedmetadata, чтобы ранний клик по play не вызывал AbortError
+    initializing = true;
+    wantPlay = Boolean(autoPlay);
+    art.loading.show = true;
+
+    const finishInit = () => {
+      cleanupInitListener?.();
+      cleanupInitListener = null;
+      initializing = false;
       if (!isValidSeq(seq)) return;
+      art.loading.show = false;
       if (resumeTime > 0) applySafeSeek(resumeTime);
-      if (autoPlay) videoEl.play().catch(() => {});
-      else videoEl.pause();
+      if (wantPlay) {
+        videoEl.play().catch(() => {});
+      }
+    };
+
+    const waitLoadedMetadata = () => {
+      const onMeta = () => finishInit();
+      videoEl.addEventListener("loadedmetadata", onMeta, { once: true });
+      cleanupInitListener = () => {
+        videoEl.removeEventListener("loadedmetadata", onMeta);
+      };
     };
 
     if (useDash && DashLib) {
@@ -424,12 +471,12 @@ export function createStreamEngine({
           }
           renderDashLevels(dash, onRememberQuality);
         }
-        onSubtitlesUpdated?.("off");
+        onSubtitlesUpdated?.();
       });
 
       dash.on(DashEvents.TEXT_TRACKS_ADDED || "allTextTracksAdded", () => {
         if (!isValidSeq(seq) || dashInstance !== dash) return;
-        onSubtitlesUpdated?.("off");
+        onSubtitlesUpdated?.();
       });
 
       dash.on(DashEvents.ERROR || "error", (ev) => {
@@ -450,19 +497,17 @@ export function createStreamEngine({
         if (!isFatal) return;
 
         pendingResumeSeek = false;
+        initializing = false;
+        cleanupInitListener?.();
+        cleanupInitListener = null;
+        art.loading.show = false;
         onFatalError(`Ошибка DASH (${errMsg}). Попробуй другой источник.`, {
           suggestVlc: false,
         });
       });
 
-      if (resumeTime > 0 || !autoPlay) {
-        videoEl.addEventListener("loadedmetadata", syncInitialState, {
-          once: true,
-        });
-        dash.initialize(videoEl, streamUrl, false);
-      } else {
-        dash.initialize(videoEl, streamUrl, true);
-      }
+      waitLoadedMetadata();
+      dash.initialize(videoEl, streamUrl, false);
     } else if (useHls && HlsLib && HlsLib.isSupported()) {
       const hls = new HlsLib({
         enableWorker: false,
@@ -514,37 +559,37 @@ export function createStreamEngine({
           renderHlsLevels(hls, onRememberQuality);
         }
 
-        onSubtitlesUpdated?.("off");
+        onSubtitlesUpdated?.();
 
         if (videoEl.readyState >= 1) {
-          syncInitialState();
+          finishInit();
         } else {
-          videoEl.addEventListener("loadedmetadata", syncInitialState, {
-            once: true,
-          });
+          waitLoadedMetadata();
         }
       });
 
       hls.on(HlsLib.Events.SUBTITLE_TRACKS_UPDATED, () => {
         if (!isValidSeq(seq) || hlsInstance !== hls) return;
         onSubtitlesUpdated?.(
-          hls.subtitleTrack >= 0 ? `hls:${hls.subtitleTrack}` : "off",
+          hls.subtitleTrack >= 0 ? `hls:${hls.subtitleTrack}` : null,
         );
       });
 
       hls.on(HlsLib.Events.ERROR, (_ev, data) => {
         if (!data.fatal || !isValidSeq(seq) || hlsInstance !== hls) return;
         pendingResumeSeek = false;
+        initializing = false;
+        cleanupInitListener?.();
+        cleanupInitListener = null;
+        art.loading.show = false;
         const code = data.response?.code ? ` HTTP ${data.response.code}` : "";
         onFatalError(`Ошибка HLS${code} (${data.type}: ${data.details})`, {
           suggestVlc: true,
         });
       });
     } else {
+      waitLoadedMetadata();
       videoEl.src = streamUrl;
-      videoEl.addEventListener("loadedmetadata", syncInitialState, {
-        once: true,
-      });
     }
   }
 
@@ -611,20 +656,30 @@ export function createStreamEngine({
     applySafeSeek,
     renderExplicitQualities,
     getVlcTarget,
-    // сбрасывает признак явных качеств перед открытием нового источника
+    // сбрасывает признак явных качеств и убирает контрол перед открытием нового источника
     resetExplicitQualities: () => {
       hasExplicitQualities = false;
-      qualitiesEl.hidden = true;
-      qualitiesEl.replaceChildren();
+      removeControl(art, QUALITY_CONTROL_NAME);
     },
     // флаг отложенного seek нужен обработчикам прогресса, чтобы не сохранять позицию до восстановления
     isPendingResumeSeek: () => pendingResumeSeek,
     clearPendingResumeSeek: () => {
       pendingResumeSeek = false;
     },
-    // геттеры для subtitles.js и player.js (выбор библиотеки и бейдж VLC)
+    // геттеры движка для subtitles.js (дорожки) и player.js (проверка DASH для кнопки VLC)
     isDashActive: () => Boolean(dashInstance),
     getHls: () => hlsInstance,
     getDash: () => dashInstance,
+    // управление состоянием инициализации потока для безопасного перехвата video.play
+    isInitializing: () => initializing,
+    requestPlay: () => {
+      wantPlay = true;
+      art.loading.show = true;
+    },
+    clearInitializing: () => {
+      initializing = false;
+      cleanupInitListener?.();
+      cleanupInitListener = null;
+    },
   };
 }
