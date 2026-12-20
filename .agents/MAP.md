@@ -16,7 +16,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 
 - `frontend/index.html`: Single-page app shell loading global navigation, vendor stream libraries (hls.js, dash.js), and the client router.
 - `frontend/js/router.js`: Hash-based client router managing template loading, page lifecycles, history navigation, scroll restoration, global search, and the server status badge.
-- `frontend/js/store.js`: Global reactive state store caching runtime status, logs, update progress, home feed, watching/viewed lists, and Tauri event subscriptions.
+- `frontend/js/store.js`: Global reactive state store caching runtime status, logs, update progress, home feed, watching/viewed/later lists, and Tauri event subscriptions.
 - `frontend/js/utils/media.js`: Shared formatting and query-building utilities for clocks, durations, episode keys, sync summaries, status blocks, and video requests.
 - `frontend/js/components/player.js`: Modal video player controller coordinating stream resolution, playback events, keyboard shortcuts, episode switching, progress commits, and VLC handoff.
 - `frontend/js/components/player/engines.js`: Stream playback adapter managing MPEG-DASH, HLS, and native HTML5 video attachment, quality selection, and VLC target extraction.
@@ -24,13 +24,13 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `frontend/js/components/player/subtitles.js`: Subtitle controller managing external WebVTT fetching plus external, HLS, and DASH subtitle track switching.
 - `frontend/js/components/player/vlc-bridge.js`: Frontend bridge for querying VLC availability, managing external VLC sessions, and syncing VLC progress and exit events.
 - `frontend/js/components/video-tab.js`: Title video-source browser handling balancer fetching, season/episode/voice filtering, and sync slot highlighting.
-- `frontend/js/pages/root.js`: Home page controller rendering the TMDB catalog feed along with the watching and viewed library tabs.
-- `frontend/js/pages/title.js`: Movie and series detail page controller managing metadata rendering, resume actions, and the info/video tabs.
+- `frontend/js/pages/root.js`: Home page controller rendering the TMDB catalog feed along with the watching, later, and viewed library tabs and their list actions.
+- `frontend/js/pages/title.js`: Movie and series detail page controller managing metadata rendering, resume actions, the add-to-later poster button, and the info/video tabs.
 - `frontend/js/pages/person.js`: Person detail page controller rendering biography data and filterable, sortable filmography credits.
 - `frontend/js/pages/search.js`: Search results page controller supporting paginated title and person queries with media-type filtering.
 - `frontend/js/pages/config.js`: Lampac configuration editor and storage management controller with JSON validation, syntax highlighting, and double-confirmed data clearing.
 - `frontend/js/pages/update.js`: Runtime and app updates page controller managing .NET/Lampac updates and downgrades, Pluck self-updates, server start/stop controls, and log output.
-- `frontend/pages/root.html`: HTML template for the home feed, watching, and viewed tabs.
+- `frontend/pages/root.html`: HTML template for the home feed, watching, later, and viewed tabs.
 - `frontend/pages/title.html`: HTML template for title details, video source filters, and the modal video player.
 - `frontend/pages/person.html`: HTML template for person details and filmography listings.
 - `frontend/pages/search.html`: HTML template for search results and pagination controls.
@@ -46,7 +46,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `src-tauri/src/server.rs`: Lampac child-process lifecycle manager handling config sync, stdout/stderr log buffering, health-check polling, and OS process cleanup.
 - `src-tauri/src/tmdb.rs`: Metadata client fetching home feeds, title details, person details, and search results through Lampac's TMDB/CUB proxy.
 - `src-tauri/src/video.rs`: Video source aggregator querying Lampac balancers, normalizing voice names, resolving and probing streams, and converting subtitles to WebVTT.
-- `src-tauri/src/sync.rs`: Watch-state synchronization client reading and persisting timecodes, watching items, and viewed items via Lampac's storage and timecode APIs.
+- `src-tauri/src/sync.rs`: Watch-state synchronization client reading and persisting timecodes plus watching, later, and viewed items via Lampac's storage and timecode APIs.
 - `src-tauri/src/config.rs`: User `init.conf` validation and atomic persistence plus Lampac `data/` usage statistics and scoped cleanup.
 - `src-tauri/src/updater.rs`: Self-updater for the Pluck binary checking GitHub Releases, downloading and extracting platform archives, replacing the executable, and restarting.
 - `src-tauri/src/vlc.rs`: External VLC player integration handling binary discovery, HTTP-interface launch, session tracking, progress polling, and process termination.
@@ -84,11 +84,15 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 | `fetch_subtitle_vtt`    | `frontend/js/components/player/subtitles.js`                              | `src-tauri/src/lib.rs::fetch_subtitle_vtt`    |
 | `get_watching_list`     | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_watching_list`     |
 | `get_viewed_list`       | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_viewed_list`       |
+| `get_later_list`        | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_later_list`        |
 | `get_title_sync`        | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::get_title_sync`        |
 | `commit_watch_progress` | `frontend/js/components/player/progress.js`                               | `src-tauri/src/lib.rs::commit_watch_progress` |
 | `mark_title_viewed`     | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                 | `src-tauri/src/lib.rs::mark_title_viewed`     |
+| `add_to_later`          | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::add_to_later`          |
 | `remove_from_watching`  | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                 | `src-tauri/src/lib.rs::remove_from_watching`  |
-| `remove_from_viewed`    | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                 | `src-tauri/src/lib.rs::remove_from_viewed`    |
+| `remove_from_viewed`    | `frontend/js/pages/root.js`                                               | `src-tauri/src/lib.rs::remove_from_viewed`    |
+| `remove_from_later`     | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::remove_from_later`     |
+| `return_to_watching`    | `frontend/js/pages/root.js`                                               | `src-tauri/src/lib.rs::return_to_watching`    |
 | `get_init_conf`         | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::get_init_conf`         |
 | `save_init_conf`        | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::save_init_conf`        |
 | `get_data_stats`        | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::get_data_stats`        |
