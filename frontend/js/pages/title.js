@@ -6,8 +6,14 @@ import {
   invoke,
   invalidateWatchingList,
   invalidateViewedList,
+  invalidateLaterList,
 } from "../store.js";
-import { fmtDuration, formatSlotSummary, setStatus } from "../utils/media.js";
+import {
+  fmtDuration,
+  formatSlotSummary,
+  setStatus,
+  buildTitleMetaPayload,
+} from "../utils/media.js";
 import { createVideoTab } from "../components/video-tab.js";
 import { createPlayer } from "../components/player.js";
 
@@ -88,6 +94,7 @@ export function mount(root, params = {}) {
     backdrop: q("#title-backdrop"),
     poster: q("#title-poster"),
     posterPlaceholder: q("#title-poster-placeholder"),
+    btnLater: q("#btn-title-later"),
     name: q("#title-name"),
     original: q("#title-original"),
     tagline: q("#title-tagline"),
@@ -164,6 +171,7 @@ export function mount(root, params = {}) {
     onSyncUpdated: (updated) => {
       titleSync = updated;
       renderResumeBar();
+      renderTitleAction();
       videoTab.refreshAfterSync();
     },
     onEpisodeSwitched: (next) => {
@@ -171,8 +179,58 @@ export function mount(root, params = {}) {
     },
   });
 
-  // полоса статуса просмотра на вкладке INFO с действиями mark_title_viewed,
-  // remove_from_watching и remove_from_viewed
+  // полоса статуса просмотра на вкладке INFO с действиями mark_title_viewed и remove_from_watching
+
+  // блокирует кнопку на время действия, затем обновляет синхронизацию и выводит ошибку в статус
+  async function runTitleAction(btn, action) {
+    btn.disabled = true;
+    try {
+      await action();
+      await fetchTitleSync();
+    } catch (err) {
+      setStatus(el.status, "error", `Ошибка: ${err}`);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // определяет состояние кнопки "+ Добавить" по данным get_title_sync
+  function titleLaterState() {
+    if (!titleSync) return "none";
+    if (titleSync.watching) return "watching";
+    if (titleSync.is_viewed) return "viewed";
+    if (titleSync.is_later) return "later";
+    return "none";
+  }
+
+  // рисует кнопку под постером: добавить в "Потом", убрать из "Потом" или убрать из "Смотрю"
+  function renderTitleAction() {
+    if (!details || !el.btnLater) return;
+    const base = "bp-btn bp-btn--sm bp-btn--block bp-mt-3";
+    if (!titleSync) {
+      el.btnLater.className = base;
+      el.btnLater.textContent = "+ Добавить";
+      el.btnLater.title = "";
+      el.btnLater.disabled = true;
+      return;
+    }
+
+    const state = titleLaterState();
+    el.btnLater.disabled = false;
+    if (state === "watching") {
+      el.btnLater.className = `${base} bp-btn--danger`;
+      el.btnLater.textContent = "✕ Убрать";
+      el.btnLater.title = "Убрать из «Смотрю»";
+    } else if (state === "later") {
+      el.btnLater.className = `${base} bp-btn--danger`;
+      el.btnLater.textContent = "− Добавлено";
+      el.btnLater.title = "Удалить из «Потом»";
+    } else {
+      el.btnLater.className = base;
+      el.btnLater.textContent = "+ Добавить";
+      el.btnLater.title = "Добавить в «Потом»";
+    }
+  }
 
   // рисует состояние watching или is_viewed и соответствующие кнопки действий
   function renderResumeBar() {
@@ -198,41 +256,27 @@ export function mount(root, params = {}) {
       btnViewed.type = "button";
       btnViewed.className = "bp-btn bp-btn--sm bp-btn--ghost";
       btnViewed.textContent = "✓ Просмотрено";
-      btnViewed.addEventListener("click", async () => {
-        btnViewed.disabled = true;
-        try {
+      btnViewed.addEventListener("click", () =>
+        runTitleAction(btnViewed, async () => {
           await invoke("mark_title_viewed", {
-            payload: {
-              id: details.id,
-              media_type: details.media_type,
-              title: details.title,
-              original_title: details.original_title,
-              year: details.year,
-              poster_url: details.poster_url,
-            },
+            payload: buildTitleMetaPayload(details),
           });
           invalidateWatchingList();
           invalidateViewedList();
-          await fetchTitleSync();
-        } finally {
-          btnViewed.disabled = false;
-        }
-      });
+          invalidateLaterList();
+        }),
+      );
 
       const btnDrop = document.createElement("button");
       btnDrop.type = "button";
       btnDrop.className = "bp-btn bp-btn--sm bp-btn--danger";
       btnDrop.textContent = "✕ Убрать";
-      btnDrop.addEventListener("click", async () => {
-        btnDrop.disabled = true;
-        try {
+      btnDrop.addEventListener("click", () =>
+        runTitleAction(btnDrop, async () => {
           await invoke("remove_from_watching", { mediaType, id });
           invalidateWatchingList();
-          await fetchTitleSync();
-        } finally {
-          btnDrop.disabled = false;
-        }
-      });
+        }),
+      );
 
       el.resumeActions.replaceChildren(btnResume, btnViewed, btnDrop);
       el.resumeBar.hidden = false;
@@ -241,23 +285,7 @@ export function mount(root, params = {}) {
 
     if (titleSync.is_viewed) {
       el.resumeText.textContent = "Статус: Просмотрено ✓";
-
-      const btnUnview = document.createElement("button");
-      btnUnview.type = "button";
-      btnUnview.className = "bp-btn bp-btn--sm";
-      btnUnview.textContent = "✕ Убрать из просмотренных";
-      btnUnview.addEventListener("click", async () => {
-        btnUnview.disabled = true;
-        try {
-          await invoke("remove_from_viewed", { mediaType, id });
-          invalidateViewedList();
-          await fetchTitleSync();
-        } finally {
-          btnUnview.disabled = false;
-        }
-      });
-
-      el.resumeActions.replaceChildren(btnUnview);
+      el.resumeActions.replaceChildren();
       el.resumeBar.hidden = false;
       return;
     }
@@ -267,7 +295,29 @@ export function mount(root, params = {}) {
     el.resumeBar.hidden = true;
   }
 
-  // получает get_title_sync и обновляет полосу и панель синхронизации видео; ошибки не блокируют страницу
+  // кнопка под постером: add_to_later, remove_from_later или remove_from_watching по состоянию тайтла
+  el.btnLater?.addEventListener("click", () => {
+    if (!details || !titleSync) return;
+    const state = titleLaterState();
+    runTitleAction(el.btnLater, async () => {
+      if (state === "watching") {
+        await invoke("remove_from_watching", { mediaType, id });
+        invalidateWatchingList();
+      } else if (state === "later") {
+        await invoke("remove_from_later", { mediaType, id });
+        invalidateLaterList();
+      } else {
+        await invoke("add_to_later", {
+          payload: buildTitleMetaPayload(details),
+        });
+        invalidateLaterList();
+        invalidateViewedList();
+        invalidateWatchingList();
+      }
+    });
+  });
+
+  // получает get_title_sync и обновляет полосу, кнопку добавления и панель синхронизации видео
   async function fetchTitleSync() {
     if (!mediaType || !id) return;
     try {
@@ -275,6 +325,7 @@ export function mount(root, params = {}) {
       if (destroyed) return;
       titleSync = data;
       renderResumeBar();
+      renderTitleAction();
       videoTab.renderSyncBar();
     } catch (_) {}
   }
@@ -364,6 +415,7 @@ export function mount(root, params = {}) {
     }
 
     el.content.hidden = false;
+    renderTitleAction();
   }
 
   // параллельно запрашивает get_media_details и get_title_sync, затем отрисовывает страницу
