@@ -1,5 +1,6 @@
-// главная страница: лента TMDB и вкладки "Смотрю" и "Просмотрено" с действиями mark_title_viewed,
-// remove_from_watching и remove_from_viewed; данные кешируются в store.js
+// главная страница: лента TMDB и вкладки "Смотрю", "Потом" и "Просмотрено" с действиями mark_title_viewed,
+// add_to_later, remove_from_later, remove_from_watching, remove_from_viewed и return_to_watching;
+// данные кешируются в store.js
 import {
   store,
   subscribe,
@@ -9,17 +10,10 @@ import {
   invalidateWatchingList,
   loadViewedList,
   invalidateViewedList,
+  loadLaterList,
+  invalidateLaterList,
 } from "../store.js";
-
-// форматирует секунды в минуты:секунды или часы:минуты:секунды
-function fmtClock(sec) {
-  const s = Math.max(0, Math.floor(sec || 0));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const r = s % 60;
-  const pad = (n) => String(n).padStart(2, "0");
-  return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
-}
+import { fmtClock, setStatus, buildTitleMetaPayload } from "../utils/media.js";
 
 // форматирует unix-время просмотра в локальную дату ru-RU
 function fmtDate(unixSec) {
@@ -31,10 +25,10 @@ function fmtDate(unixSec) {
   }
 }
 
-// карточка тайтла в ленте с переходом на страницу деталей
-function createCardEl(item) {
+// создает общую оболочку карточки: переход на страницу деталей, постер, прогресс и тело с заголовком
+function createCardShell(item, className = "", { afterPoster } = {}) {
   const article = document.createElement("article");
-  article.className = "media-card";
+  article.className = className ? `media-card ${className}` : "media-card";
   article.dataset.card = "";
   article.dataset.id = String(item.id);
   article.dataset.mediaType = item.media_type;
@@ -54,7 +48,6 @@ function createCardEl(item) {
 
   const posterWrap = document.createElement("div");
   posterWrap.className = "media-card__poster";
-
   if (item.poster_url) {
     const img = document.createElement("img");
     img.className = "media-card__img";
@@ -70,6 +63,10 @@ function createCardEl(item) {
   }
   article.appendChild(posterWrap);
 
+  if (afterPoster) {
+    article.appendChild(afterPoster);
+  }
+
   const body = document.createElement("div");
   body.className = "media-card__body";
 
@@ -78,6 +75,30 @@ function createCardEl(item) {
   title.textContent = item.title;
   title.title = item.title;
   body.appendChild(title);
+
+  article.appendChild(body);
+  return { article, body };
+}
+
+// создает кнопку действия карточки, не пробрасывая клик на открытие тайтла
+function createCardActionButton(text, title, onClick, extraClass = "") {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = extraClass
+    ? `bp-btn bp-btn--sm ${extraClass}`
+    : "bp-btn bp-btn--sm";
+  btn.textContent = text;
+  if (title) btn.title = title;
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onClick(btn);
+  });
+  return btn;
+}
+
+// карточка тайтла в ленте с переходом на страницу деталей
+function createCardEl(item) {
+  const { article, body } = createCardShell(item, "");
 
   const meta = document.createElement("p");
   meta.className = "media-card__meta";
@@ -90,48 +111,11 @@ function createCardEl(item) {
   meta.textContent = parts.join(" · ");
   body.appendChild(meta);
 
-  article.appendChild(body);
   return article;
 }
 
 // карточка списка "Смотрю": прогресс, серия, источник и кнопки действий
 function createWatchingCardEl(item, onViewed, onRemove) {
-  const article = document.createElement("article");
-  article.className = "media-card watching-card";
-  article.dataset.card = "";
-  article.dataset.id = String(item.id);
-  article.dataset.mediaType = item.media_type;
-  article.setAttribute("role", "link");
-  article.tabIndex = 0;
-
-  const openDetails = () => {
-    window.location.hash = `#/title/${item.media_type}/${item.id}`;
-  };
-  article.addEventListener("click", openDetails);
-  article.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      openDetails();
-    }
-  });
-
-  const posterWrap = document.createElement("div");
-  posterWrap.className = "media-card__poster";
-  if (item.poster_url) {
-    const img = document.createElement("img");
-    img.className = "media-card__img";
-    img.src = item.poster_url;
-    img.alt = item.title;
-    img.loading = "lazy";
-    posterWrap.appendChild(img);
-  } else {
-    const empty = document.createElement("span");
-    empty.className = "media-card__placeholder";
-    empty.textContent = "NO POSTER";
-    posterWrap.appendChild(empty);
-  }
-  article.appendChild(posterWrap);
-
   const slot = item.active;
   const pct = Math.max(0, Math.min(100, Math.round(slot?.percent || 0)));
 
@@ -139,16 +123,10 @@ function createWatchingCardEl(item, onViewed, onRemove) {
   progress.className = "watching-card__progress";
   progress.max = 100;
   progress.value = pct;
-  article.appendChild(progress);
 
-  const body = document.createElement("div");
-  body.className = "media-card__body";
-
-  const title = document.createElement("h3");
-  title.className = "media-card__title";
-  title.textContent = item.title;
-  title.title = item.title;
-  body.appendChild(title);
+  const { article, body } = createCardShell(item, "watching-card", {
+    afterPoster: progress,
+  });
 
   const infoParts = [];
   if (
@@ -179,78 +157,25 @@ function createWatchingCardEl(item, onViewed, onRemove) {
   const actions = document.createElement("div");
   actions.className = "watching-card__actions";
 
-  const btnViewed = document.createElement("button");
-  btnViewed.type = "button";
-  btnViewed.className = "bp-btn bp-btn--sm";
-  btnViewed.textContent = "✓ Просмотрено";
-  btnViewed.addEventListener("click", (e) => {
-    e.stopPropagation();
-    onViewed(item, btnViewed);
-  });
-
-  const btnRemove = document.createElement("button");
-  btnRemove.type = "button";
-  btnRemove.className = "bp-btn bp-btn--sm bp-btn--danger";
-  btnRemove.textContent = "✕";
-  btnRemove.title = "Убрать";
-  btnRemove.addEventListener("click", (e) => {
-    e.stopPropagation();
-    onRemove(item, btnRemove);
-  });
+  const btnViewed = createCardActionButton("✓ Просмотрено", "", (btn) =>
+    onViewed(item, btn),
+  );
+  const btnRemove = createCardActionButton(
+    "✕",
+    "Убрать",
+    (btn) => onRemove(item, btn),
+    "bp-btn--danger",
+  );
 
   actions.append(btnViewed, btnRemove);
   body.appendChild(actions);
 
-  article.appendChild(body);
   return article;
 }
 
-// карточка "Просмотрено" с датой просмотра и кнопкой удаления
-function createViewedCardEl(item, onRemove) {
-  const article = document.createElement("article");
-  article.className = "media-card viewed-card";
-  article.dataset.card = "";
-  article.dataset.id = String(item.id);
-  article.dataset.mediaType = item.media_type;
-  article.setAttribute("role", "link");
-  article.tabIndex = 0;
-
-  const openDetails = () => {
-    window.location.hash = `#/title/${item.media_type}/${item.id}`;
-  };
-  article.addEventListener("click", openDetails);
-  article.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      openDetails();
-    }
-  });
-
-  const posterWrap = document.createElement("div");
-  posterWrap.className = "media-card__poster";
-  if (item.poster_url) {
-    const img = document.createElement("img");
-    img.className = "media-card__img";
-    img.src = item.poster_url;
-    img.alt = item.title;
-    img.loading = "lazy";
-    posterWrap.appendChild(img);
-  } else {
-    const empty = document.createElement("span");
-    empty.className = "media-card__placeholder";
-    empty.textContent = "NO POSTER";
-    posterWrap.appendChild(empty);
-  }
-  article.appendChild(posterWrap);
-
-  const body = document.createElement("div");
-  body.className = "media-card__body";
-
-  const title = document.createElement("h3");
-  title.className = "media-card__title";
-  title.textContent = item.title;
-  title.title = item.title;
-  body.appendChild(title);
+// карточка "Просмотрено" с датой просмотра, возвратом в "Смотрю" и кнопкой удаления
+function createViewedCardEl(item, onRemove, onReturn) {
+  const { article, body } = createCardShell(item, "viewed-card");
 
   const meta = document.createElement("p");
   meta.className = "media-card__meta";
@@ -265,20 +190,48 @@ function createViewedCardEl(item, onRemove) {
   const actions = document.createElement("div");
   actions.className = "watching-card__actions";
 
-  const btnRemove = document.createElement("button");
-  btnRemove.type = "button";
-  btnRemove.className = "bp-btn bp-btn--sm";
-  btnRemove.textContent = "✕ Убрать";
-  btnRemove.title = "Убрать из просмотренных";
-  btnRemove.addEventListener("click", (e) => {
-    e.stopPropagation();
-    onRemove(item, btnRemove);
-  });
+  const btnReturn = createCardActionButton(
+    "↶ Вернуть",
+    "Вернуть в «Смотрю»",
+    (btn) => onReturn(item, btn),
+  );
+  const btnRemove = createCardActionButton(
+    "✕ Убрать",
+    "Убрать из просмотренных",
+    (btn) => onRemove(item, btn),
+    "bp-btn--danger",
+  );
 
-  actions.appendChild(btnRemove);
+  actions.append(btnReturn, btnRemove);
   body.appendChild(actions);
 
-  article.appendChild(body);
+  return article;
+}
+
+// карточка списка "Потом" с кнопкой удаления
+function createLaterCardEl(item, onRemove) {
+  const { article, body } = createCardShell(item, "");
+
+  const meta = document.createElement("p");
+  meta.className = "media-card__meta";
+  meta.textContent = [item.year, item.media_type.toUpperCase()]
+    .filter(Boolean)
+    .join(" · ");
+  body.appendChild(meta);
+
+  const actions = document.createElement("div");
+  actions.className = "watching-card__actions";
+
+  const btnRemove = createCardActionButton(
+    "✕ Удалить",
+    "Удалить из «Потом»",
+    (btn) => onRemove(item, btn),
+    "bp-btn--danger",
+  );
+
+  actions.append(btnRemove);
+  body.appendChild(actions);
+
   return article;
 }
 
@@ -321,49 +274,89 @@ export function mount(root) {
   const watchingListEl = root.querySelector("#watching-list");
   const viewedStatusEl = root.querySelector("#viewed-status");
   const viewedListEl = root.querySelector("#viewed-list");
+  const laterStatusEl = root.querySelector("#later-status");
+  const laterListEl = root.querySelector("#later-list");
   const tabFeed = root.querySelector("#root-tab-feed");
   const tabWatching = root.querySelector("#root-tab-watching");
   const tabViewed = root.querySelector("#root-tab-viewed");
+  const tabLater = root.querySelector("#root-tab-later");
   const panelFeed = root.querySelector("#root-panel-feed");
   const panelWatching = root.querySelector("#root-panel-watching");
   const panelViewed = root.querySelector("#root-panel-viewed");
+  const panelLater = root.querySelector("#root-panel-later");
   const btnRefresh = root.querySelector("#btn-root-refresh");
 
   let destroyed = false;
   let loadingFeed = false;
-  let loadingWatching = false;
-  let loadingViewed = false;
+  const loading = { watching: false, viewed: false, later: false };
   let activeTab = store.rootTab || "feed";
 
-  // локальный аналог setStatus из utils/media.js для узлов главной страницы
-  function setStatus(node, state, text) {
-    if (!text) {
-      node.hidden = true;
-      node.replaceChildren();
-      return;
-    }
-    node.hidden = false;
-    node.dataset.status = state;
-    if (state === "error") {
-      const pre = document.createElement("pre");
-      pre.className = "error-pre";
-      pre.textContent = text;
-      node.replaceChildren(pre);
-    } else {
-      node.textContent = text;
-    }
-  }
+  // конфигурация вкладок библиотеки: элементы, подписи, загрузчики и команды удаления
+  const LIBRARY_LISTS = {
+    watching: {
+      tab: tabWatching,
+      panel: panelWatching,
+      status: watchingStatusEl,
+      listEl: watchingListEl,
+      field: "watchingList",
+      event: "watching-list",
+      label: "Смотрю",
+      empty: "Список «Смотрю сейчас» пуст.",
+      busy: "Загрузка списка просмотров...",
+      load: loadWatchingList,
+      invalidate: invalidateWatchingList,
+      removeCommand: "remove_from_watching",
+      createCard: (item) =>
+        createWatchingCardEl(
+          item,
+          handleMarkViewed,
+          (it, btn) => handleRemoveFromList("watching", it, btn),
+        ),
+    },
+    viewed: {
+      tab: tabViewed,
+      panel: panelViewed,
+      status: viewedStatusEl,
+      listEl: viewedListEl,
+      field: "viewedList",
+      event: "viewed-list",
+      label: "Просмотрено",
+      empty: "Список «Просмотрено» пуст.",
+      busy: "Загрузка просмотренного...",
+      load: loadViewedList,
+      invalidate: invalidateViewedList,
+      removeCommand: "remove_from_viewed",
+      createCard: (item) =>
+        createViewedCardEl(
+          item,
+          (it, btn) => handleRemoveFromList("viewed", it, btn),
+          handleReturnViewed,
+        ),
+    },
+    later: {
+      tab: tabLater,
+      panel: panelLater,
+      status: laterStatusEl,
+      listEl: laterListEl,
+      field: "laterList",
+      event: "later-list",
+      label: "Потом",
+      empty: "Список «Потом» пуст.",
+      busy: "Загрузка списка «Потом»...",
+      load: loadLaterList,
+      invalidate: invalidateLaterList,
+      removeCommand: "remove_from_later",
+      createCard: (item) =>
+        createLaterCardEl(item, (it, btn) =>
+          handleRemoveFromList("later", it, btn),
+        ),
+    },
+  };
 
-  // обновляет счетчик элементов на вкладке "Смотрю"
-  function updateWatchingTabLabel(list) {
+  // обновляет счетчик элементов на вкладке списка
+  function updateTabLabel(tabEl, label, list) {
     const count = Array.isArray(list) ? list.length : 0;
-    tabWatching.textContent = count > 0 ? `Смотрю (${count})` : "Смотрю";
-  }
-
-  // обновляет счетчик элементов на вкладке "Просмотрено"
-  function updateViewedTabLabel(list) {
-    const count = Array.isArray(list) ? list.length : 0;
-    tabViewed.textContent = count > 0 ? `Просмотрено (${count})` : "Просмотрено";
+    tabEl.textContent = count > 0 ? `${label} (${count})` : label;
   }
 
   // перерисовывает секции ленты TMDB
@@ -372,89 +365,75 @@ export function mount(root) {
     feedEl.replaceChildren(...feed.sections.map(createSectionEl));
   }
 
-  // перерисовывает список "Смотрю" и его пустое состояние
-  function renderWatching(list) {
-    updateWatchingTabLabel(list);
+  // перерисовывает список библиотеки и его пустое состояние
+  function renderLibraryList(key, list) {
+    const config = LIBRARY_LISTS[key];
+    updateTabLabel(config.tab, config.label, list);
     if (!list || list.length === 0) {
-      watchingListEl.replaceChildren();
-      setStatus(watchingStatusEl, "idle", "Список «Смотрю сейчас» пуст.");
+      config.listEl.replaceChildren();
+      setStatus(config.status, "idle", config.empty);
       return;
     }
-    setStatus(watchingStatusEl, "ok", "");
-    watchingListEl.replaceChildren(
-      ...list.map((item) =>
-        createWatchingCardEl(item, handleMarkViewed, handleRemoveWatching),
-      ),
-    );
+    setStatus(config.status, "ok", "");
+    config.listEl.replaceChildren(...list.map((item) => config.createCard(item)));
   }
 
-  // перерисовывает список "Просмотрено" и его пустое состояние
-  function renderViewed(list) {
-    updateViewedTabLabel(list);
-    if (!list || list.length === 0) {
-      viewedListEl.replaceChildren();
-      setStatus(viewedStatusEl, "idle", "Список «Просмотрено» пуст.");
-      return;
+  // блокирует кнопку на время действия и выводит ошибку в статус списка
+  async function runButtonAction(btn, statusEl, action) {
+    btn.disabled = true;
+    try {
+      await action();
+    } catch (err) {
+      setStatus(statusEl, "error", `Ошибка: ${err}`);
+    } finally {
+      btn.disabled = false;
     }
-    setStatus(viewedStatusEl, "ok", "");
-    viewedListEl.replaceChildren(
-      ...list.map((item) => createViewedCardEl(item, handleRemoveViewed)),
-    );
   }
 
-  // переносит тайтл из "Смотрю" в "Просмотрено" через mark_title_viewed и обновляет оба списка
+  // переносит тайтл из "Смотрю" в "Просмотрено" через mark_title_viewed и обновляет списки
   async function handleMarkViewed(item, btn) {
-    btn.disabled = true;
-    try {
+    await runButtonAction(btn, watchingStatusEl, async () => {
       await invoke("mark_title_viewed", {
-        payload: {
-          id: item.id,
-          media_type: item.media_type,
-          title: item.title,
-          original_title: item.original_title,
-          year: item.year,
-          poster_url: item.poster_url,
-        },
+        payload: buildTitleMetaPayload(item),
       });
       invalidateWatchingList();
       invalidateViewedList();
-      await Promise.all([fetchWatching(true), fetchViewed(true)]);
-    } catch (err) {
-      btn.disabled = false;
-      setStatus(watchingStatusEl, "error", `Ошибка: ${err}`);
-    }
+      invalidateLaterList();
+      await Promise.all([
+        fetchLibraryList("watching", true),
+        fetchLibraryList("viewed", true),
+      ]);
+    });
   }
 
-  // удаляет тайтл из списка "Смотрю" через remove_from_watching
-  async function handleRemoveWatching(item, btn) {
-    btn.disabled = true;
-    try {
-      await invoke("remove_from_watching", {
-        mediaType: item.media_type,
-        id: item.id,
-      });
-      invalidateWatchingList();
-      await fetchWatching(true);
-    } catch (err) {
-      btn.disabled = false;
-      setStatus(watchingStatusEl, "error", `Ошибка: ${err}`);
-    }
-  }
-
-  // удаляет тайтл из "Просмотрено" через remove_from_viewed
-  async function handleRemoveViewed(item, btn) {
-    btn.disabled = true;
-    try {
-      await invoke("remove_from_viewed", {
+  // возвращает тайтл из "Просмотрено" в "Смотрю" через return_to_watching и обновляет списки
+  async function handleReturnViewed(item, btn) {
+    await runButtonAction(btn, viewedStatusEl, async () => {
+      await invoke("return_to_watching", {
         mediaType: item.media_type,
         id: item.id,
       });
       invalidateViewedList();
-      await fetchViewed(true);
-    } catch (err) {
-      btn.disabled = false;
-      setStatus(viewedStatusEl, "error", `Ошибка: ${err}`);
-    }
+      invalidateWatchingList();
+      invalidateLaterList();
+      await Promise.all([
+        fetchLibraryList("viewed", true),
+        fetchLibraryList("watching", true),
+      ]);
+    });
+  }
+
+  // удаляет тайтл из выбранного списка библиотеки через его команду removeCommand
+  async function handleRemoveFromList(key, item, btn) {
+    const config = LIBRARY_LISTS[key];
+    await runButtonAction(btn, config.status, async () => {
+      await invoke(config.removeCommand, {
+        mediaType: item.media_type,
+        id: item.id,
+      });
+      config.invalidate();
+      await fetchLibraryList(key, true);
+    });
   }
 
   // загружает ленту TMDB через loadHomeFeed; без запущенного Lampac показывает статус остановки
@@ -485,57 +464,29 @@ export function mount(root) {
     }
   }
 
-  // загружает список "Смотрю" из кеша или через get_watching_list
-  async function fetchWatching(force = false) {
-    if (loadingWatching) return;
+  // загружает список библиотеки из кеша или через его Tauri-команду
+  async function fetchLibraryList(key, force = false) {
+    const config = LIBRARY_LISTS[key];
+    if (loading[key]) return;
     if (store.status?.server_phase !== "running") {
-      setStatus(watchingStatusEl, "stopped", "Сервер Lampac не готов.");
+      setStatus(config.status, "stopped", "Сервер Lampac не готов.");
       return;
     }
 
-    loadingWatching = true;
-    if (activeTab === "watching") {
-      setStatus(watchingStatusEl, "busy", "Загрузка списка просмотров...");
+    loading[key] = true;
+    if (activeTab === key) {
+      setStatus(config.status, "busy", config.busy);
     }
 
     try {
-      const list = await loadWatchingList(force);
+      const list = await config.load(force);
       if (destroyed) return;
-      renderWatching(list);
+      renderLibraryList(key, list);
     } catch (err) {
       if (destroyed) return;
-      setStatus(
-        watchingStatusEl,
-        "error",
-        `Не удалось загрузить список: ${err}`,
-      );
+      setStatus(config.status, "error", `Не удалось загрузить список: ${err}`);
     } finally {
-      loadingWatching = false;
-    }
-  }
-
-  // загружает список "Просмотрено" из кеша или через get_viewed_list
-  async function fetchViewed(force = false) {
-    if (loadingViewed) return;
-    if (store.status?.server_phase !== "running") {
-      setStatus(viewedStatusEl, "stopped", "Сервер Lampac не готов.");
-      return;
-    }
-
-    loadingViewed = true;
-    if (activeTab === "viewed") {
-      setStatus(viewedStatusEl, "busy", "Загрузка просмотренного...");
-    }
-
-    try {
-      const list = await loadViewedList(force);
-      if (destroyed) return;
-      renderViewed(list);
-    } catch (err) {
-      if (destroyed) return;
-      setStatus(viewedStatusEl, "error", `Не удалось загрузить список: ${err}`);
-    } finally {
-      loadingViewed = false;
+      loading[key] = false;
     }
   }
 
@@ -544,22 +495,23 @@ export function mount(root) {
     activeTab = tab;
     store.rootTab = tab; // запоминаем выбранную вкладку на время жизни приложения
     tabFeed.setAttribute("aria-selected", String(tab === "feed"));
-    tabWatching.setAttribute("aria-selected", String(tab === "watching"));
-    tabViewed.setAttribute("aria-selected", String(tab === "viewed"));
-
     panelFeed.hidden = tab !== "feed";
-    panelWatching.hidden = tab !== "watching";
-    panelViewed.hidden = tab !== "viewed";
+
+    for (const [key, config] of Object.entries(LIBRARY_LISTS)) {
+      config.tab.setAttribute("aria-selected", String(tab === key));
+      config.panel.hidden = tab !== key;
+    }
 
     if (store.status?.server_phase === "running") {
-      if (tab === "watching") fetchWatching(!store.watchingList);
-      if (tab === "viewed") fetchViewed(!store.viewedList);
+      const config = LIBRARY_LISTS[tab];
+      if (config) fetchLibraryList(tab, !store[config.field]);
     }
   }
 
   tabFeed.addEventListener("click", () => switchTab("feed"));
   tabWatching.addEventListener("click", () => switchTab("watching"));
   tabViewed.addEventListener("click", () => switchTab("viewed"));
+  tabLater.addEventListener("click", () => switchTab("later"));
 
   // реагирует на фазу Lampac: при running показывает кеш или запускает загрузку данных
   function handleServerStatus(s) {
@@ -576,11 +528,13 @@ export function mount(root) {
         fetchFeed(false);
       }
 
-      if (store.watchingList) renderWatching(store.watchingList);
-      else fetchWatching(false);
-
-      if (store.viewedList) renderViewed(store.viewedList);
-      else fetchViewed(false);
+      for (const [key, config] of Object.entries(LIBRARY_LISTS)) {
+        if (store[config.field]) {
+          renderLibraryList(key, store[config.field]);
+        } else {
+          fetchLibraryList(key, false);
+        }
+      }
     } else if (phase === "starting") {
       btnRefresh.disabled = true;
       if (!store.homeFeed) {
@@ -589,42 +543,37 @@ export function mount(root) {
     } else {
       btnRefresh.disabled = true;
       if (!store.homeFeed) {
-        setStatus(
-          statusEl,
-          "stopped",
-          "Сервер остановлен.",
-        );
+        setStatus(statusEl, "stopped", "Сервер остановлен.");
       }
     }
   }
 
   // кнопка обновления перезагружает данные именно активной вкладки
   btnRefresh.addEventListener("click", () => {
-    if (activeTab === "watching") fetchWatching(true);
-    else if (activeTab === "viewed") fetchViewed(true);
-    else fetchFeed(true);
+    if (activeTab === "feed") fetchFeed(true);
+    else if (LIBRARY_LISTS[activeTab]) fetchLibraryList(activeTab, true);
   });
 
   // подписки на store нужны, чтобы кешированные ответы обновляли открытые вкладки
-  const unsubStatus = subscribe("status", handleServerStatus);
-  const unsubFeed = subscribe("home-feed", (feed) => {
-    if (!destroyed) renderFeed(feed);
-  });
-  const unsubWatching = subscribe("watching-list", (list) => {
-    if (!destroyed) renderWatching(list);
-  });
-  const unsubViewed = subscribe("viewed-list", (list) => {
-    if (!destroyed) renderViewed(list);
-  });
+  const unsubs = [subscribe("status", handleServerStatus)];
+  unsubs.push(
+    subscribe("home-feed", (feed) => {
+      if (!destroyed) renderFeed(feed);
+    }),
+  );
+  for (const [key, config] of Object.entries(LIBRARY_LISTS)) {
+    unsubs.push(
+      subscribe(config.event, (list) => {
+        if (!destroyed) renderLibraryList(key, list);
+      }),
+    );
+  }
 
   switchTab(activeTab);
   handleServerStatus(store.status);
 
   return () => {
     destroyed = true;
-    unsubStatus();
-    unsubFeed();
-    unsubWatching();
-    unsubViewed();
+    for (const unsub of unsubs) unsub();
   };
 }

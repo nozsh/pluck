@@ -1,4 +1,4 @@
-<!-- шаблон главной страницы: вкладки ленты, списка "Смотрю" и "Просмотрено" (root.js) -->
+<!-- шаблон главной страницы: вкладки ленты, списков "Смотрю", "Потом" и "Просмотрено" (root.js) -->
 <section data-page="root" class="">
   <header class="root-page__bar bp-tabs bp-px-5" data-section="page-header">
     <div class="bp-cluster bp-gap-4">
@@ -16,6 +16,16 @@
           aria-selected="false"
         >
           Смотрю
+        </button>
+        <button
+          id="root-tab-later"
+          class="title-tabs__btn bp-tab bp-upper"
+          type="button"
+          role="tab"
+          data-tab="later"
+          aria-selected="false"
+        >
+          Потом
         </button>
         <button
           id="root-tab-viewed"
@@ -47,6 +57,12 @@
     <div id="root-panel-watching" class="root-panel" data-panel="watching" hidden>
       <div id="watching-status" class="bp-callout bp-mb-4" data-status="idle" hidden></div>
       <div id="watching-list" class="media-list watching-list grid" data-role="watching"></div>
+    </div>
+
+    <!-- список отложенных тайтлов из get_later_list -->
+    <div id="root-panel-later" class="root-panel" data-panel="later" hidden>
+      <div id="later-status" class="bp-callout bp-mb-4" data-status="idle" hidden></div>
+      <div id="later-list" class="media-list grid" data-role="later"></div>
     </div>
 
     <!-- список завершенных просмотров из get_viewed_list -->
