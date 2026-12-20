@@ -4,7 +4,7 @@ Desktop app built with Tauri v2: Rust backend (`src-tauri/`), vanilla JS/HTML fr
 
 ## Language Scope
 
-- **English only:** `AGENTS.md`, `CLAUDE.md`, and all files inside `.agents/` (maps, architecture notes, agent instructions).
+- **English only:** `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, all files inside `.agents/` (maps, architecture notes, agent instructions), and git commit messages.
 - **Russian only:** all code comments inside `frontend/`, `landing/`, `src-tauri/`, and `configs/`.
 
 ## Stack and Environment Constraints
@@ -61,8 +61,13 @@ Bad:
 // Вызываем функцию и передаём данные — серверу → 🎬
 ```
 
+## Git and Commits
+
+- Do NOT run `git commit`, stage files, or alter git history unless explicitly requested by the user.
+- When asked to create commits, read and strictly follow `CONTRIBUTING.md`: English-only messages, Conventional Commits format, lowercase project scopes, and the `update README.md` / `update DEV.md` exception.
+- Keep commits atomic: split unrelated changes into separate commits rather than bundling everything into one.
+
 ## Quality Gates
 
 - Do NOT modify runtime logic when the task is strictly about comments or documentation.
-- Do NOT run `git commit` or alter git history unless explicitly requested.
 - After editing any `.rs` file, run `cargo check` inside `src-tauri/` to verify compilation.
