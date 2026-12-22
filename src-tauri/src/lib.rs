@@ -577,6 +577,7 @@ pub fn run() {
             downgrade_lampac,
             start_lampac,
             stop_lampac,
+            update_app,
             get_home_feed,
             get_media_details,
             get_media_collection,
@@ -604,9 +605,6 @@ pub fn run() {
             vlc::vlc_info,
             vlc::open_in_vlc,
             vlc::close_vlc_session,
-            update_lampac,
-            downgrade_lampac,
-            update_app,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
