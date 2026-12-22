@@ -1,6 +1,7 @@
 // страница поиска TMDB через search_tmdb: поддерживает тайтлы и людей (префикс u:),
 // фильтр по типу media_type и постраничную догрузку результатов
 import { store, subscribe, invoke } from "../store.js";
+import { createPhotoPlaceholder } from "../components/photo-placeholder.js";
 
 // карточка фильма или сериала с переходом на страницу тайтла
 function createTitleCard(item) {
@@ -24,7 +25,7 @@ function createTitleCard(item) {
   });
 
   const posterWrap = document.createElement("div");
-  posterWrap.className = "media-card__poster";
+  posterWrap.className = "media-card__poster bp-col";
   if (item.poster_url) {
     const img = document.createElement("img");
     img.className = "media-card__img";
@@ -33,10 +34,7 @@ function createTitleCard(item) {
     img.loading = "lazy";
     posterWrap.appendChild(img);
   } else {
-    const empty = document.createElement("span");
-    empty.className = "media-card__placeholder";
-    empty.textContent = "NO POSTER";
-    posterWrap.appendChild(empty);
+    posterWrap.appendChild(createPhotoPlaceholder("media-card__placeholder", "NO COVER"));
   }
   article.appendChild(posterWrap);
 
@@ -86,7 +84,7 @@ function createPersonCard(item) {
   });
 
   const posterWrap = document.createElement("div");
-  posterWrap.className = "media-card__poster";
+  posterWrap.className = "media-card__poster bp-col";
   if (item.poster_url) {
     const img = document.createElement("img");
     img.className = "media-card__img";
@@ -95,10 +93,7 @@ function createPersonCard(item) {
     img.loading = "lazy";
     posterWrap.appendChild(img);
   } else {
-    const empty = document.createElement("span");
-    empty.className = "media-card__placeholder";
-    empty.textContent = "NO PHOTO";
-    posterWrap.appendChild(empty);
+    posterWrap.appendChild(createPhotoPlaceholder("media-card__placeholder"));
   }
   article.appendChild(posterWrap);
 

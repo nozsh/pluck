@@ -17,6 +17,11 @@ import {
 } from "../utils/media.js";
 import { createVideoTab } from "../components/video-tab.js";
 import { createPlayer } from "../components/player.js";
+import {
+  createPhotoPlaceholder,
+  decoratePhotoPlaceholder,
+  togglePhotoFallback,
+} from "../components/photo-placeholder.js";
 
 // карточка актера со ссылкой на страницу персоны
 function createCastCard(person) {
@@ -39,7 +44,7 @@ function createCastCard(person) {
   });
 
   const photoWrap = document.createElement("div");
-  photoWrap.className = "cast-card__photo";
+  photoWrap.className = "cast-card__photo bp-col bp-aspect-1x1";
 
   if (person.photo_url) {
     const img = document.createElement("img");
@@ -49,10 +54,7 @@ function createCastCard(person) {
     img.loading = "lazy";
     photoWrap.appendChild(img);
   } else {
-    const empty = document.createElement("span");
-    empty.className = "cast-card__placeholder";
-    empty.textContent = "NO PHOTO";
-    photoWrap.appendChild(empty);
+    photoWrap.appendChild(createPhotoPlaceholder("cast-card__placeholder"));
   }
   article.appendChild(photoWrap);
 
@@ -123,6 +125,7 @@ export function mount(root, params = {}) {
   let activeTab = "info";
 
   el.metaId.textContent = `${String(mediaType ?? "?").toUpperCase()} // TMDB:${id ?? "?"}`;
+  decoratePhotoPlaceholder(el.posterPlaceholder, "NO COVER");
 
   // подключаем вкладку VIDEO и плеер, передавая им геттеры текущих деталей и синхронизации
 
@@ -354,15 +357,7 @@ export function mount(root, params = {}) {
       el.backdropWrap.hidden = true;
     }
 
-    if (d.poster_url) {
-      el.poster.src = d.poster_url;
-      el.poster.alt = d.title;
-      el.poster.hidden = false;
-      el.posterPlaceholder.hidden = true;
-    } else {
-      el.poster.hidden = true;
-      el.posterPlaceholder.hidden = false;
-    }
+    togglePhotoFallback(el.poster, el.posterPlaceholder, d.poster_url, d.title);
 
     el.name.textContent = d.title;
 

@@ -1,6 +1,11 @@
 // страница персоны: загружает данные через get_person_details, показывает биографию
 // и фильмографию (cast/crew) с фильтрацией по типу и сортировкой
 import { store, subscribe, invoke } from "../store.js";
+import {
+  createPhotoPlaceholder,
+  decoratePhotoPlaceholder,
+  togglePhotoFallback,
+} from "../components/photo-placeholder.js";
 
 // вычисляет возраст на дату смерти или на текущую дату
 function calcAge(birthStr, deathStr = null) {
@@ -47,7 +52,7 @@ function createCreditCard(item) {
   });
 
   const posterWrap = document.createElement("div");
-  posterWrap.className = "media-card__poster";
+  posterWrap.className = "media-card__poster bp-col";
   if (item.poster_url) {
     const img = document.createElement("img");
     img.className = "media-card__img";
@@ -56,10 +61,7 @@ function createCreditCard(item) {
     img.loading = "lazy";
     posterWrap.appendChild(img);
   } else {
-    const empty = document.createElement("span");
-    empty.className = "media-card__placeholder";
-    empty.textContent = "NO POSTER";
-    posterWrap.appendChild(empty);
+    posterWrap.appendChild(createPhotoPlaceholder("media-card__placeholder", "NO COVER"));
   }
   article.appendChild(posterWrap);
 
@@ -130,6 +132,7 @@ export function mount(root, params = {}) {
   let sortMode = "popularity";
 
   el.metaId.textContent = `PERSON // TMDB:${id ?? "?"}`;
+  decoratePhotoPlaceholder(el.photoPlaceholder);
 
   function setStatus(state, text) {
     if (!text) {
@@ -221,15 +224,7 @@ export function mount(root, params = {}) {
   function renderPerson(p) {
     el.metaId.textContent = `PERSON // TMDB:${p.id}`;
 
-    if (p.photo_url) {
-      el.photo.src = p.photo_url;
-      el.photo.alt = p.name;
-      el.photo.hidden = false;
-      el.photoPlaceholder.hidden = true;
-    } else {
-      el.photo.hidden = true;
-      el.photoPlaceholder.hidden = false;
-    }
+    togglePhotoFallback(el.photo, el.photoPlaceholder, p.photo_url, p.name);
 
     el.name.textContent = p.name;
 

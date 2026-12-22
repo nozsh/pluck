@@ -14,6 +14,7 @@ import {
   invalidateLaterList,
 } from "../store.js";
 import { fmtClock, setStatus, buildTitleMetaPayload } from "../utils/media.js";
+import { createPhotoPlaceholder } from "../components/photo-placeholder.js";
 
 // форматирует unix-время просмотра в локальную дату ru-RU
 function fmtDate(unixSec) {
@@ -47,7 +48,7 @@ function createCardShell(item, className = "", { afterPoster } = {}) {
   });
 
   const posterWrap = document.createElement("div");
-  posterWrap.className = "media-card__poster";
+  posterWrap.className = "media-card__poster bp-col";
   if (item.poster_url) {
     const img = document.createElement("img");
     img.className = "media-card__img";
@@ -56,10 +57,7 @@ function createCardShell(item, className = "", { afterPoster } = {}) {
     img.loading = "lazy";
     posterWrap.appendChild(img);
   } else {
-    const empty = document.createElement("span");
-    empty.className = "media-card__placeholder";
-    empty.textContent = "NO POSTER";
-    posterWrap.appendChild(empty);
+    posterWrap.appendChild(createPhotoPlaceholder("media-card__placeholder", "NO COVER"));
   }
   article.appendChild(posterWrap);
 
