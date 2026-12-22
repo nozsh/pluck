@@ -92,7 +92,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 | `add_to_later`          | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::add_to_later`          |
 | `remove_from_watching`  | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                 | `src-tauri/src/lib.rs::remove_from_watching`  |
 | `remove_from_viewed`    | `frontend/js/pages/root.js`                                               | `src-tauri/src/lib.rs::remove_from_viewed`    |
-| `remove_from_later`     | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::remove_from_later`     |
+| `remove_from_later`     | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                 | `src-tauri/src/lib.rs::remove_from_later`     |
 | `return_to_watching`    | `frontend/js/pages/root.js`                                               | `src-tauri/src/lib.rs::return_to_watching`    |
 | `get_init_conf`         | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::get_init_conf`         |
 | `save_init_conf`        | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::save_init_conf`        |
