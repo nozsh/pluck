@@ -25,7 +25,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `frontend/js/components/player/vlc-bridge.js`: Frontend bridge for querying VLC availability, managing external VLC sessions, and syncing VLC progress and exit events.
 - `frontend/js/components/video-tab.js`: Title video-source browser handling balancer fetching, season/episode/voice filtering, and sync slot highlighting.
 - `frontend/js/pages/root.js`: Home page controller rendering the TMDB catalog feed along with the watching, later, and viewed library tabs and their list actions.
-- `frontend/js/pages/title.js`: Movie and series detail page controller managing metadata rendering, resume actions, the add-to-later poster button, and the info/video tabs.
+- `frontend/js/pages/title.js`: Movie and series detail page controller managing metadata rendering, resume actions, the add-to-later poster button, the collection widget, and the info/video tabs.
 - `frontend/js/pages/person.js`: Person detail page controller rendering biography data and filterable, sortable filmography credits.
 - `frontend/js/pages/search.js`: Search results page controller supporting paginated title and person queries with media-type filtering.
 - `frontend/js/pages/config.js`: Lampac configuration editor and storage management controller with JSON validation, syntax highlighting, and double-confirmed data clearing.
@@ -44,7 +44,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `src-tauri/src/lib.rs`: Tauri application setup, managed state registration, autostart/shutdown hooks, and IPC command handlers.
 - `src-tauri/src/runtime.rs`: Versioned .NET 10 and Lampac runtime manager handling update checks, downloads, extraction, downgrades, pruning, and data symlinks.
 - `src-tauri/src/server.rs`: Lampac child-process lifecycle manager handling config sync, stdout/stderr log buffering, health-check polling, and OS process cleanup.
-- `src-tauri/src/tmdb.rs`: Metadata client fetching home feeds, title details, person details, and search results through Lampac's TMDB/CUB proxy.
+- `src-tauri/src/tmdb.rs`: Metadata client fetching home feeds, title details, person details, search results, and movie collections through Lampac's TMDB/CUB proxy.
 - `src-tauri/src/video.rs`: Video source aggregator querying Lampac balancers, normalizing voice names, resolving and probing streams, and converting subtitles to WebVTT.
 - `src-tauri/src/sync.rs`: Watch-state synchronization client reading and persisting timecodes plus watching, later, and viewed items via Lampac's storage and timecode APIs.
 - `src-tauri/src/config.rs`: User `init.conf` validation and atomic persistence plus Lampac `data/` usage statistics and scoped cleanup.
@@ -76,6 +76,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 | `stop_lampac`           | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::stop_lampac`           |
 | `get_home_feed`         | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_home_feed`         |
 | `get_media_details`     | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::get_media_details`     |
+| `get_media_collection`  | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::get_media_collection`  |
 | `get_person_details`    | `frontend/js/pages/person.js`                                             | `src-tauri/src/lib.rs::get_person_details`    |
 | `search_tmdb`           | `frontend/js/pages/search.js`                                             | `src-tauri/src/lib.rs::search_tmdb`           |
 | `get_video_sources`     | `frontend/js/components/video-tab.js`, `frontend/js/components/player.js` | `src-tauri/src/lib.rs::get_video_sources`     |
