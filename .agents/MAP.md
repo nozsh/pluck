@@ -18,6 +18,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `frontend/js/router.js`: Hash-based client router managing template loading, page lifecycles, history navigation, scroll restoration, global search, and the server status badge.
 - `frontend/js/store.js`: Global reactive state store caching runtime status, logs, update progress, home feed, watching/viewed/later lists, and Tauri event subscriptions.
 - `frontend/js/utils/media.js`: Shared formatting and query-building utilities for clocks, durations, episode keys, sync summaries, status blocks, and video requests.
+- `frontend/js/components/photo-placeholder.js`: Shared image-fallback helpers creating and styling placeholder blocks (`NO COVER` for titles, `NO PHOTO` for people) and toggling image visibility.
 - `frontend/js/components/player.js`: Modal ArtPlayer controller coordinating stream resolution, playback events, keyboard/mouse shortcuts, fullscreen sync, episode switching, progress commits, and VLC handoff.
 - `frontend/js/components/player/engines.js`: Stream playback adapter managing MPEG-DASH, HLS, and native HTML5 video attachment on ArtPlayer, in-player quality controls, and VLC target extraction.
 - `frontend/js/components/player/progress.js`: Watch-progress tracking module handling playback session state, completion thresholds, saved timecodes, and sync commits.
