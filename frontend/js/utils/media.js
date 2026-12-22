@@ -84,8 +84,9 @@ export function formatSlotSummary(mediaType, slot) {
   return parts.join(" · ");
 }
 
-// унифицированно показывает статус узла, а для ошибок оборачивает текст в pre
-export function setStatus(node, state, text) {
+// унифицированно показывает статус узла, а для ошибок оборачивает текст в pre;
+// опция pre включает pre-вывод для любого непустого сообщения (статус плеера)
+export function setStatus(node, state, text, options = {}) {
   if (!text) {
     node.hidden = true;
     node.replaceChildren();
@@ -93,7 +94,7 @@ export function setStatus(node, state, text) {
   }
   node.hidden = false;
   node.dataset.status = state;
-  if (state === "error") {
+  if (state === "error" || options.pre) {
     const pre = document.createElement("pre");
     pre.className = "error-pre";
     pre.textContent = text;

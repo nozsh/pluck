@@ -160,6 +160,11 @@ export function createPlayer({
   const isValidSeq = (seq) =>
     !isDestroyed() && el.modal.open && seq === playerNavSeq;
 
+  // все сообщения над плеером выводим в pre тем же стилем, что и ошибки
+  function setPlayerStatus(state, text) {
+    setStatus(el.playerStatus, state, text, { pre: true });
+  }
+
   // обновляет строку с текущим качеством и подсказкой горячих клавиш
   function setPlayerFootMeta(quality) {
     el.playerFootMeta.textContent = `КАЧЕСТВО: ${quality} · ${PLAYER_HINTS}`;
@@ -202,7 +207,7 @@ export function createPlayer({
       if (suggestVlc && vlcAvailable) {
         el.btnOpenVlc?.classList.add("bp-btn--primary");
       }
-      setStatus(el.playerStatus, "error", msg);
+      setPlayerStatus("error", msg);
     },
   });
 
@@ -313,7 +318,7 @@ export function createPlayer({
 
       setPlayerFootMeta(item.label);
       art.loading.show = true;
-      setStatus(el.playerStatus, "busy", `Переключаю на ${item.label}...`);
+      setPlayerStatus("busy", `Переключаю на ${item.label}...`);
 
       try {
         const probed = await invoke("probe_stream", { url: item.url });
@@ -341,14 +346,13 @@ export function createPlayer({
           if (playSession) playSession.lastKnownTime = t;
           await openCurrentInVlc();
         } else {
-          setStatus(el.playerStatus, "ok", "");
+          setPlayerStatus("ok", "");
           attachCurrentStream(t, seq, true);
         }
       } catch (err) {
         if (!isValidSeq(seq)) return;
         art.loading.show = false;
-        setStatus(
-          el.playerStatus,
+        setPlayerStatus(
           "error",
           `Не удалось переключить качество: ${err}`,
         );
@@ -396,7 +400,7 @@ export function createPlayer({
     const vlcTarget = engine.getVlcTarget(currentStream);
 
     if (el.btnOpenVlc) el.btnOpenVlc.disabled = true;
-    setStatus(el.playerStatus, "busy", "Запускаю VLC...");
+    setPlayerStatus("busy", "Запускаю VLC...");
 
     try {
       await new Promise((r) => requestAnimationFrame(r));
@@ -441,7 +445,7 @@ export function createPlayer({
               ? `${fmtClock(time)} / ${fmtClock(duration)}`
               : fmtClock(time);
           const stateLabel = state === "paused" ? "пауза" : "идет";
-          setStatus(el.playerStatus, "ok", `VLC (${stateLabel}): ${clock}`);
+          setPlayerStatus("ok", `VLC (${stateLabel}): ${clock}`);
         },
         onUiExit: ({ time, duration, progress }) => {
           if (
@@ -468,7 +472,7 @@ export function createPlayer({
             }
           }
           const suffix = time > 0 ? ` (${fmtClock(time)})` : "";
-          setStatus(el.playerStatus, "ok", `VLC закрыт${suffix}`);
+          setPlayerStatus("ok", `VLC закрыт${suffix}`);
 
           if (currentStream && !currentStream.hadError) {
             attachCurrentStream(time, playerNavSeq, false);
@@ -481,14 +485,13 @@ export function createPlayer({
 
       if (!isValidSeq(seq)) return;
       el.btnOpenVlc?.classList.remove("bp-btn--primary");
-      setStatus(
-        el.playerStatus,
+      setPlayerStatus(
         "ok",
         "VLC запущен — прогресс синхронизируется автоматически.",
       );
     } catch (err) {
       if (!isValidSeq(seq)) return;
-      setStatus(el.playerStatus, "error", `Не удалось запустить VLC: ${err}`);
+      setPlayerStatus("error", `Не удалось запустить VLC: ${err}`);
     } finally {
       if (!isDestroyed() && el.btnOpenVlc) {
         el.btnOpenVlc.disabled = false;
@@ -621,7 +624,7 @@ export function createPlayer({
 
     try {
       if (wasInVlc) {
-        setStatus(el.playerStatus, "busy", "Переключаю серию в VLC...");
+        setPlayerStatus("busy", "Переключаю серию в VLC...");
         await closeVlcSession(prevVlcId);
       } else if (playSession?.committed) {
         await flushSessionProgress(false);
@@ -638,8 +641,7 @@ export function createPlayer({
         art.loading.show = true;
         const sTag = `S${String(target.season).padStart(2, "0")}`;
         el.playerTitle.textContent = `Загрузка ${sTag}...`;
-        setStatus(
-          el.playerStatus,
+        setPlayerStatus(
           "busy",
           `Ищу источники для сезона ${sTag}...`,
         );
@@ -651,8 +653,7 @@ export function createPlayer({
 
         if (!newFeed.sources || newFeed.sources.length === 0) {
           art.loading.show = false;
-          setStatus(
-            el.playerStatus,
+          setPlayerStatus(
             "error",
             `Источники для сезона ${sTag} не найдены.`,
           );
@@ -675,8 +676,7 @@ export function createPlayer({
       if (!nextSrc) {
         art.loading.show = false;
         const tag = `S${String(target.season).padStart(2, "0")}E${String(targetEpisode).padStart(2, "0")}`;
-        setStatus(
-          el.playerStatus,
+        setPlayerStatus(
           "error",
           `Не найден источник для ${tag}. Выбери вручную на вкладке VIDEO.`,
         );
@@ -694,8 +694,7 @@ export function createPlayer({
     } catch (err) {
       if (!isValidSeq(seq)) return;
       art.loading.show = false;
-      setStatus(
-        el.playerStatus,
+      setPlayerStatus(
         "error",
         `Не удалось переключиться на следующую серию: ${err}`,
       );
@@ -771,8 +770,7 @@ export function createPlayer({
       if (vlcAvailable && !engine.isDashActive()) {
         el.btnOpenVlc?.classList.add("bp-btn--primary");
       }
-      setStatus(
-        el.playerStatus,
+      setPlayerStatus(
         "error",
         "Нет картинки (кодек HEVC/H.265 или DMA-BUF в WebKitGTK). Попробуй VLC, другое качество или источник.",
       );
@@ -790,8 +788,7 @@ export function createPlayer({
     if (vlcAvailable && !engine.isDashActive()) {
       el.btnOpenVlc?.classList.add("bp-btn--primary");
     }
-    setStatus(
-      el.playerStatus,
+    setPlayerStatus(
       "error",
       `Плеер не смог воспроизвести поток (MediaError ${code ?? "?"}). Попробуй открыть в VLC или выбрать другой источник.`,
     );
@@ -972,7 +969,7 @@ export function createPlayer({
     art.loading.show = true;
     videoEl.focus({ preventScroll: true });
 
-    setStatus(el.playerStatus, "busy", "Получаю ссылку на поток...");
+    setPlayerStatus("busy", "Получаю ссылку на поток...");
 
     try {
       const resolved = await invoke("resolve_video_stream", {
@@ -1022,12 +1019,12 @@ export function createPlayer({
         return;
       }
 
-      setStatus(el.playerStatus, "ok", "");
+      setPlayerStatus("ok", "");
       attachCurrentStream(savedTime, seq, true);
     } catch (err) {
       if (!isValidSeq(seq)) return;
       art.loading.show = false;
-      setStatus(el.playerStatus, "error", `Не удалось запустить поток: ${err}`);
+      setPlayerStatus("error", `Не удалось запустить поток: ${err}`);
     }
   }
 
