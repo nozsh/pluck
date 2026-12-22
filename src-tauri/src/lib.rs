@@ -265,6 +265,19 @@ async fn get_media_details(
     tmdb_state.fetch_media_details(&media_type, id).await
 }
 
+/// загружает части коллекции фильма для виджета "Из серии" на странице title.js
+#[tauri::command]
+async fn get_media_collection(
+    collection_id: u64,
+    server_state: tauri::State<'_, server::LampacState>,
+    tmdb_state: tauri::State<'_, tmdb::TmdbState>,
+) -> Result<Vec<tmdb::CollectionPart>, String> {
+    if !server_state.is_active() {
+        return Err("Сервер Lampac не запущен".to_string());
+    }
+    tmdb_state.fetch_collection(collection_id).await
+}
+
 /// собирает озвучки и источники видео по всем балансерам Lampac для video-tab.js и player.js
 #[tauri::command]
 async fn get_video_sources(
@@ -566,6 +579,7 @@ pub fn run() {
             stop_lampac,
             get_home_feed,
             get_media_details,
+            get_media_collection,
             get_video_sources,
             resolve_video_stream,
             probe_stream,

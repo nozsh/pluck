@@ -1,7 +1,9 @@
 // клиент метаданных TMDB через прокси Lampac: лента главной, детали тайтлов и персон, поиск,
-// а также определение базового URL Lampac из init.conf и health-check /version?type=hash
+// коллекции "Из серии", а также определение базового URL Lampac из init.conf и health-check /version?type=hash
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::error::Error;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -162,11 +164,36 @@ impl TmdbState {
         Ok(key)
     }
 
-    /// загружает четыре подборки главной страницы параллельно через TMDB-прокси Lampac (get_home_feed)
-    pub async fn fetch_home_feed(&self) -> Result<HomeFeed, String> {
+    // возвращает базовый URL Lampac и ключ TMDB после проверки готовности сервера
+    async fn ready_context(&self) -> Result<(String, String), String> {
         let base_url = lampac_base_url();
         self.wait_until_ready(&base_url).await?;
         let api_key = self.get_api_key(&base_url).await?;
+        Ok((base_url, api_key))
+    }
+
+    // выполняет GET к TMDB/CUB через прокси Lampac и разбирает JSON с учетом выбранного провайдера
+    async fn fetch_tmdb_json<T: DeserializeOwned>(
+        &self,
+        endpoint: &str,
+        extra_query: &str,
+        err_ctx: &str,
+    ) -> Result<T, String> {
+        let (base_url, api_key) = self.ready_context().await?;
+        get_tmdb_json(
+            &self.client,
+            &base_url,
+            &api_key,
+            endpoint,
+            extra_query,
+            err_ctx,
+        )
+        .await
+    }
+
+    /// загружает четыре подборки главной страницы параллельно через TMDB-прокси Lampac (get_home_feed)
+    pub async fn fetch_home_feed(&self) -> Result<HomeFeed, String> {
+        let (base_url, api_key) = self.ready_context().await?;
 
         // id, заголовки и эндпоинты секций ожидает frontend/js/pages/root.js
         let defs: [(
@@ -233,31 +260,26 @@ impl TmdbState {
             return Err(format!("Неподдерживаемый тип контента: {media_type}"));
         }
 
-        let base_url = lampac_base_url();
-        self.wait_until_ready(&base_url).await?;
-        let api_key = self.get_api_key(&base_url).await?;
+        let (base_url, api_key) = self.ready_context().await?;
 
-        let url = api_url(
+        let endpoint = format!("{media_type}/{id}");
+        let err_ctx = format!("деталей {media_type}/{id}");
+        let raw: TmdbRawDetails = get_tmdb_json(
+            &self.client,
             &base_url,
-            &format!("{media_type}/{id}"),
-            &format!("api_key={api_key}&language=ru-RU&append_to_response=credits,external_ids"),
-        );
+            &api_key,
+            &endpoint,
+            "append_to_response=credits,external_ids",
+            &err_ctx,
+        )
+        .await?;
 
-        let body = self
-            .client
-            .get(&url)
-            .header(reqwest::header::ACCEPT_ENCODING, "identity")
-            .send()
-            .await
-            .map_err(|e| format!("Запрос деталей {media_type}/{id}: {}", format_err(&e)))?
-            .error_for_status()
-            .map_err(|e| format!("Ответ деталей {media_type}/{id}: {}", format_err(&e)))?
-            .text()
-            .await
-            .map_err(|e| format_err(&e))?;
-
-        let raw: TmdbRawDetails = serde_json::from_str(&body)
-            .map_err(|e| format!("JSON деталей {media_type}/{id}: {e}"))?;
+        // коллекции привязаны только к фильмам, для сериалов виджет "Из серии" не нужен
+        let collection_id = if media_type == "movie" {
+            raw.belongs_to_collection.as_ref().map(|c| c.id)
+        } else {
+            None
+        };
 
         let title = raw
             .title
@@ -271,8 +293,8 @@ impl TmdbState {
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| title.clone());
 
-        let date = raw.release_date.or(raw.first_air_date).unwrap_or_default();
-        let year = (date.len() >= 4).then(|| date[..4].to_string());
+        let date = raw.release_date.or(raw.first_air_date);
+        let year = extract_year(date.as_deref());
 
         let runtime = raw.runtime.filter(|&m| m > 0).or_else(|| {
             raw.episode_run_time
@@ -358,13 +380,9 @@ impl TmdbState {
             .into_iter()
             .filter_map(|s| {
                 let num = s.season_number.filter(|&n| n > 0)?;
-                let year = s
-                    .air_date
-                    .filter(|d| d.len() >= 4)
-                    .map(|d| d[..4].to_string());
                 Some(SeasonSummary {
                     season_number: num,
-                    year,
+                    year: extract_year(s.air_date.as_deref()),
                     episode_count: s.episode_count,
                 })
             })
@@ -374,6 +392,7 @@ impl TmdbState {
         Ok(MediaDetails {
             id: raw.id,
             media_type: media_type.to_string(),
+            collection_id,
             imdb_id,
             title,
             original_title,
@@ -399,31 +418,19 @@ impl TmdbState {
 
     /// загружает данные персоны и объединенные актерские и съемочные кредиты для person.js
     pub async fn fetch_person_details(&self, id: u64) -> Result<PersonDetails, String> {
-        let base_url = lampac_base_url();
-        self.wait_until_ready(&base_url).await?;
-        let api_key = self.get_api_key(&base_url).await?;
+        let (base_url, api_key) = self.ready_context().await?;
 
-        let url = api_url(
+        let endpoint = format!("person/{id}");
+        let err_ctx = format!("персоны #{id}");
+        let raw: TmdbRawPerson = get_tmdb_json(
+            &self.client,
             &base_url,
-            &format!("person/{id}"),
-            &format!("api_key={api_key}&language=ru-RU&append_to_response=combined_credits"),
-        );
-
-        let body = self
-            .client
-            .get(&url)
-            .header(reqwest::header::ACCEPT_ENCODING, "identity")
-            .send()
-            .await
-            .map_err(|e| format!("Запрос персоны #{id}: {}", format_err(&e)))?
-            .error_for_status()
-            .map_err(|e| format!("Ответ персоны #{id}: {}", format_err(&e)))?
-            .text()
-            .await
-            .map_err(|e| format_err(&e))?;
-
-        let raw: TmdbRawPerson =
-            serde_json::from_str(&body).map_err(|e| format!("JSON персоны #{id}: {e}"))?;
+            &api_key,
+            &endpoint,
+            "append_to_response=combined_credits",
+            &err_ctx,
+        )
+        .await?;
 
         let credits = raw.combined_credits.unwrap_or_default();
         let cast = normalize_person_credits(credits.cast.unwrap_or_default(), &base_url, false);
@@ -476,9 +483,7 @@ impl TmdbState {
             return Err("Введи текст для поиска".to_string());
         }
 
-        let base_url = lampac_base_url();
-        self.wait_until_ready(&base_url).await?;
-        let api_key = self.get_api_key(&base_url).await?;
+        let (base_url, api_key) = self.ready_context().await?;
 
         let page_num = page.max(1);
         let endpoint = if is_person {
@@ -487,30 +492,17 @@ impl TmdbState {
             "search/multi"
         };
         let encoded_q = percent_encode(clean_query);
+        let extra_query = format!("include_adult=false&page={page_num}&query={encoded_q}");
 
-        let url = api_url(
+        let raw: TmdbRawSearchPage = get_tmdb_json(
+            &self.client,
             &base_url,
+            &api_key,
             endpoint,
-            &format!(
-                "api_key={api_key}&language=ru-RU&include_adult=false&page={page_num}&query={encoded_q}"
-            ),
-        );
-
-        let body = self
-            .client
-            .get(&url)
-            .header(reqwest::header::ACCEPT_ENCODING, "identity")
-            .send()
-            .await
-            .map_err(|e| format!("Поиск TMDB: {}", format_err(&e)))?
-            .error_for_status()
-            .map_err(|e| format!("Ответ поиска TMDB: {}", format_err(&e)))?
-            .text()
-            .await
-            .map_err(|e| format_err(&e))?;
-
-        let raw: TmdbRawSearchPage =
-            serde_json::from_str(&body).map_err(|e| format!("JSON поиска TMDB: {e}"))?;
+            &extra_query,
+            "поиска TMDB",
+        )
+        .await?;
 
         let mut items = Vec::new();
         for entry in raw.results.unwrap_or_default() {
@@ -568,11 +560,8 @@ impl TmdbState {
                     .or(entry.original_name)
                     .filter(|s| !s.is_empty());
 
-                let date = entry
-                    .release_date
-                    .or(entry.first_air_date)
-                    .unwrap_or_default();
-                let year = (date.len() >= 4).then(|| date[..4].to_string());
+                let date = entry.release_date.or(entry.first_air_date);
+                let year = extract_year(date.as_deref());
 
                 items.push(SearchResultItem {
                     id: entry.id,
@@ -598,6 +587,64 @@ impl TmdbState {
             total_results: raw.total_results.unwrap_or(items.len() as u64),
             items,
         })
+    }
+
+    /// загружает части коллекции фильма по collection_id и сортирует по дате выхода (title.js)
+    pub async fn fetch_collection(
+        &self,
+        collection_id: u64,
+    ) -> Result<Vec<CollectionPart>, String> {
+        let endpoint = format!("collection/{collection_id}");
+        let err_ctx = format!("коллекции #{collection_id}");
+        let raw: TmdbRawCollection = self.fetch_tmdb_json(&endpoint, "", &err_ctx).await?;
+
+        // части без даты выхода считаем будущими и ставим в конец списка
+        let mut raw_parts = raw.parts;
+        raw_parts.sort_by(|a, b| {
+            let key_a = a
+                .release_date
+                .as_deref()
+                .filter(|d| !d.is_empty())
+                .unwrap_or("9999-99-99");
+            let key_b = b
+                .release_date
+                .as_deref()
+                .filter(|d| !d.is_empty())
+                .unwrap_or("9999-99-99");
+            key_a.cmp(key_b).then_with(|| a.id.cmp(&b.id))
+        });
+
+        let mut seen = HashSet::new();
+        let parts: Vec<CollectionPart> = raw_parts
+            .into_iter()
+            .filter(|part| seen.insert(part.id))
+            .enumerate()
+            .map(|(idx, part)| {
+                let title = part
+                    .title
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| part.original_title.filter(|s| !s.is_empty()))
+                    .unwrap_or_else(|| format!("#{}", part.id));
+                let media_type = part
+                    .media_type
+                    .filter(|s| s == "movie" || s == "tv")
+                    .unwrap_or_else(|| "movie".to_string());
+                let rating = part
+                    .vote_average
+                    .filter(|r| *r > 0.0 && part.vote_count != Some(0));
+
+                CollectionPart {
+                    id: part.id,
+                    media_type,
+                    title,
+                    year: extract_year(part.release_date.as_deref()),
+                    rating,
+                    order: (idx + 1) as u32,
+                }
+            })
+            .collect();
+
+        Ok(parts)
     }
 }
 
@@ -741,11 +788,23 @@ struct TmdbRawPerson {
     combined_credits: Option<TmdbRawCombinedCredits>,
 }
 
+/// часть коллекции для виджета "Из серии" на странице title.js
+#[derive(Debug, Clone, Serialize)]
+pub struct CollectionPart {
+    pub id: u64,
+    pub media_type: String,
+    pub title: String,
+    pub year: Option<String>,
+    pub rating: Option<f64>,
+    pub order: u32, // порядковый номер по дате выхода, начиная с 1
+}
+
 /// подробные метаданные тайтла для страницы title.js
 #[derive(Debug, Clone, Serialize)]
 pub struct MediaDetails {
     pub id: u64,
     pub media_type: String,
+    pub collection_id: Option<u64>,
     pub imdb_id: Option<String>,
     pub title: String,
     pub original_title: String,
@@ -832,6 +891,39 @@ struct TmdbRawDetails {
     credits: Option<TmdbRawCredits>,
     original_language: Option<String>,
     seasons: Option<Vec<TmdbRawSeason>>,
+    #[serde(default)]
+    belongs_to_collection: Option<TmdbRawCollectionRef>,
+}
+
+// ссылка на коллекцию в ответе деталей TMDB
+#[derive(Debug, Deserialize)]
+struct TmdbRawCollectionRef {
+    id: u64,
+}
+
+// сырой ответ collection/{id} TMDB
+#[derive(Debug, Deserialize)]
+struct TmdbRawCollection {
+    #[serde(default)]
+    parts: Vec<TmdbRawCollectionPart>,
+}
+
+// сырой элемент parts коллекции TMDB
+#[derive(Debug, Deserialize)]
+struct TmdbRawCollectionPart {
+    id: u64,
+    #[serde(default)]
+    media_type: Option<String>,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    original_title: Option<String>,
+    #[serde(default)]
+    release_date: Option<String>,
+    #[serde(default)]
+    vote_average: Option<f64>,
+    #[serde(default)]
+    vote_count: Option<u64>,
 }
 
 // сырая запись сезона в ответе деталей TMDB
@@ -874,6 +966,44 @@ pub struct SearchResponse {
     pub items: Vec<SearchResultItem>,
 }
 
+// выполняет GET к TMDB/CUB через прокси Lampac и разбирает JSON, единый путь для всех запросов
+async fn get_tmdb_json<T: DeserializeOwned>(
+    client: &reqwest::Client,
+    base_url: &str,
+    api_key: &str,
+    endpoint: &str,
+    extra_query: &str,
+    err_ctx: &str,
+) -> Result<T, String> {
+    let query = if extra_query.is_empty() {
+        format!("api_key={api_key}&language=ru-RU")
+    } else {
+        format!("api_key={api_key}&language=ru-RU&{extra_query}")
+    };
+    let url = api_url(base_url, endpoint, &query);
+
+    let body = client
+        .get(&url)
+        .header(reqwest::header::ACCEPT_ENCODING, "identity")
+        .send()
+        .await
+        .map_err(|e| format!("Запрос {err_ctx}: {}", format_err(&e)))?
+        .error_for_status()
+        .map_err(|e| format!("Ответ {err_ctx}: {}", format_err(&e)))?
+        .text()
+        .await
+        .map_err(|e| format_err(&e))?;
+
+    serde_json::from_str(&body).map_err(|e| format!("JSON {err_ctx}: {e}"))
+}
+
+// извлекает четырехзначный год из даты формата YYYY-MM-DD, некорректная или пустая дата дает None
+fn extract_year(date: Option<&str>) -> Option<String> {
+    date.and_then(|d| d.get(..4))
+        .filter(|y| y.bytes().all(|b| b.is_ascii_digit()))
+        .map(str::to_string)
+}
+
 // запрашивает одну подборку TMDB и приводит элементы к MediaCard, отбрасывая персон
 async fn fetch_list(
     client: &reqwest::Client,
@@ -882,26 +1012,8 @@ async fn fetch_list(
     endpoint: &str,
     forced_type: Option<&str>,
 ) -> Result<Vec<MediaCard>, String> {
-    let url = api_url(
-        base_url,
-        endpoint,
-        &format!("api_key={api_key}&language=ru-RU&page=1"),
-    );
-
-    let body = client
-        .get(&url)
-        .header(reqwest::header::ACCEPT_ENCODING, "identity")
-        .send()
-        .await
-        .map_err(|e| format!("Запрос {endpoint}: {e}"))?
-        .error_for_status()
-        .map_err(|e| format!("Ответ {endpoint}: {e}"))?
-        .text()
-        .await
-        .map_err(|e| e.to_string())?;
-
     let parsed: TmdbListResponse =
-        serde_json::from_str(&body).map_err(|e| format!("JSON {endpoint}: {e}"))?;
+        get_tmdb_json(client, base_url, api_key, endpoint, "page=1", endpoint).await?;
 
     let items = parsed
         .results
@@ -927,11 +1039,8 @@ async fn fetch_list(
                 .or(item.original_name)
                 .unwrap_or_else(|| title.clone());
 
-            let date = item
-                .release_date
-                .or(item.first_air_date)
-                .unwrap_or_default();
-            let year = (date.len() >= 4).then(|| date[..4].to_string());
+            let date = item.release_date.or(item.first_air_date);
+            let year = extract_year(date.as_deref());
 
             let poster_url = item
                 .poster_path
@@ -1162,11 +1271,8 @@ fn normalize_person_credits(
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| format!("#{}", entry.id));
 
-        let date = entry
-            .release_date
-            .or(entry.first_air_date)
-            .unwrap_or_default();
-        let year = (date.len() >= 4).then(|| date[..4].to_string());
+        let date = entry.release_date.or(entry.first_air_date);
+        let year = extract_year(date.as_deref());
 
         let poster_url = entry
             .poster_path
