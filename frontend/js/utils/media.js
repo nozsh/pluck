@@ -25,14 +25,26 @@ export function fmtDuration(d) {
   return parts.length ? parts.join(" · ") : "—";
 }
 
+// форматирует год и рейтинг в суффикс "(год) [рейтинг]", отсутствующие значения заменяет на тире
+export function formatYearRating(year, rating) {
+  const y = year || "—";
+  const r =
+    typeof rating === "number" && rating > 0 ? rating.toFixed(2) : "—";
+  return `(${y}) [${r}]`;
+}
+
 // форматирует год и рейтинг части коллекции для виджета "Из серии" (CollectionPart из tmdb.rs)
 export function formatCollectionMeta(part) {
-  const year = part.year || "—";
-  const rating =
-    typeof part.rating === "number" && part.rating > 0
-      ? part.rating.toFixed(2)
-      : "—";
-  return `(${year}) [${rating}]`;
+  return formatYearRating(part.year, part.rating);
+}
+
+// собирает части метаданных тайтла для модального плеера: название и суффикс "(год) [рейтинг]"
+export function formatTitleMeta(details) {
+  if (!details) return { title: "", suffix: "" };
+  return {
+    title: (details.title || "").trim(),
+    suffix: formatYearRating(details.year, details.rating),
+  };
 }
 
 // ключ таймкода в формате sXXeYY для сериалов и movie для фильмов; совпадает с sync.rs

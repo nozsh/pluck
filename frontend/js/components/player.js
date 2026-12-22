@@ -2,7 +2,12 @@
 // качества и субтитры в панели плеера, синхронизация прогресса с Lampac,
 // переход к следующей серии и передача воспроизведения в VLC
 import { invoke } from "../store.js";
-import { fmtClock, setStatus, buildVideoQuery } from "../utils/media.js";
+import {
+  fmtClock,
+  setStatus,
+  buildVideoQuery,
+  formatTitleMeta,
+} from "../utils/media.js";
 import {
   COMMIT_SEC_SAME,
   SAVE_INTERVAL_MS,
@@ -158,6 +163,16 @@ export function createPlayer({
   // обновляет строку с текущим качеством и подсказкой горячих клавиш
   function setPlayerFootMeta(quality) {
     el.playerFootMeta.textContent = `КАЧЕСТВО: ${quality} · ${PLAYER_HINTS}`;
+  }
+
+  // выводит название, год и рейтинг тайтла под плеером из уже загруженных get_media_details
+  function renderPlayerMeta() {
+    if (!el.playerMeta) return;
+    const { title, suffix } = formatTitleMeta(getDetails());
+    if (el.playerMetaTitle) el.playerMetaTitle.textContent = title;
+    if (el.playerMetaSub) el.playerMetaSub.textContent = suffix;
+    el.playerMeta.title = `${title} ${suffix}`.trim();
+    el.playerMeta.hidden = !title && !suffix;
   }
 
   // показывает кнопку VLC, только если VLC доступен и у потока есть ссылка
@@ -883,6 +898,7 @@ export function createPlayer({
     playSession = null;
     currentStream = null;
     updateVlcButton();
+    if (el.playerMeta) el.playerMeta.hidden = true;
     art.loading.show = false;
     if (art.fullscreen) {
       art.fullscreen = false;
@@ -948,6 +964,7 @@ export function createPlayer({
     engine.stop();
 
     if (!el.modal.open) {
+      renderPlayerMeta();
       el.modal.showModal();
     }
     // уведомляем ArtPlayer о пересчете размеров после показа dialog

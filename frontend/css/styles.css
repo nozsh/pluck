@@ -608,6 +608,23 @@ header.bp-topbar {
   font-family: var(--bp-font-sans);
 }
 
+/* метаданные тайтла под плеером: название плашкой и год с рейтингом одной строкой */
+.player-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--bp-space-3);
+  min-width: 0;
+}
+
+.player-meta__title {
+  min-width: 0;
+}
+
+.player-meta__sub {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .player-stage .art-subtitle {
   text-shadow:
     0 1px 3px rgba(0, 0, 0, 0.95),
