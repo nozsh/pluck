@@ -37,13 +37,22 @@
 
         <div class="title-hero__layout bp-row bp-align-start bp-gap-6">
           <!-- постер 2:3 с накладными скобками и сеткой-заглушкой при отсутствии картинки -->
-          <div class="bp-shrink-0">
+          <div class="title-hero__aside bp-shrink-0">
             <div id="title-poster-wrap" class="title-hero__poster bp-frame bp-frame--flush bp-frame--brackets bp-frame--grid bp-center">
               <img id="title-poster" class="title-hero__poster-img bp-img--cover" alt="" hidden />
               <span id="title-poster-placeholder" class="title-hero__placeholder bp-meta" hidden>NO POSTER</span>
             </div>
             <!-- кнопка под постером: добавить в "Потом" или убрать из "Потом"/"Смотрю" (renderTitleAction в title.js) -->
             <button id="btn-title-later" class="bp-btn bp-btn--sm bp-btn--block bp-mt-3" type="button">+ Добавить</button>
+            <!-- части коллекции фильма из get_media_collection (renderSeries в title.js) -->
+            <div
+              id="title-series"
+              class="title-series bp-frame bp-frame--elevated bp-frame--double bp-labeled bp-mt-4"
+              data-label="Из серии"
+              hidden
+            >
+              <ol id="title-series-list" class="title-series__list bp-scroll-y bp-m-0"></ol>
+            </div>
           </div>
 
           <!-- характеристики и описание тайтла из get_media_details -->

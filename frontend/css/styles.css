@@ -1,5 +1,6 @@
 :root {
   --app-topbar-h: 56px;
+  --title-aside-w: 240px;
   --radius: 12px;
   --accent: #3fe0c6;
 }
@@ -105,11 +106,110 @@ header.bp-topbar {
   z-index: 1;
 }
 
-/* постер формата 2:3 фиксированной ширины; без картинки показывается сетка с NO POSTER */
+/* общая колонка постера и виджета серии: одна ширина задается переменной --title-aside-w */
+.title-hero__aside {
+  flex: 0 0 var(--title-aside-w);
+  width: var(--title-aside-w);
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* постер формата 2:3 фиксированной ширины (используется на страницах тайтла и персоны) */
 .title-hero__poster {
-  flex: 0 0 240px;
-  width: 240px;
+  flex: 0 0 var(--title-aside-w);
+  width: var(--title-aside-w);
+  max-width: 100%;
   aspect-ratio: 2 / 3;
+}
+
+/* виджет "Из серии" под кнопкой постера: по контенту, но не выше квадрата */
+.title-page .title-series {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--title-aside-w);
+  max-width: 100%;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  max-height: var(--title-aside-w);
+  aspect-ratio: auto;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  padding: 0.85rem 0.5rem 0.5rem;
+}
+
+/* display: flex не должен перебивать атрибут hidden до загрузки коллекции */
+.title-page .title-series[hidden] {
+  display: none;
+}
+
+/* список растет по контенту и уходит в скролл, когда родитель упирается в max-height */
+.title-series .title-series__list {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: none;
+  width: 100%;
+  margin: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  list-style: none;
+  padding: 0 0.25rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.title-series__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.35rem;
+  align-items: baseline;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.title-series__num {
+  display: block;
+  min-width: 1.6ch;
+  text-align: right;
+  user-select: none;
+}
+
+.title-series__content {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.title-series__link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.title-series__link:hover,
+.title-series__link:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.title-series__current {
+  background-color: var(--bp-invert-bg);
+  color: var(--bp-invert-text);
+  border: 1px solid var(--bp-invert-bg);
+  font-weight: 600;
+  padding: 0 0.25rem;
+  cursor: default;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.title-series__meta {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 0;
+  white-space: nowrap;
 }
 
 .title-hero__info {

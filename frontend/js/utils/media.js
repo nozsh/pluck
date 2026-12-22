@@ -25,6 +25,16 @@ export function fmtDuration(d) {
   return parts.length ? parts.join(" · ") : "—";
 }
 
+// форматирует год и рейтинг части коллекции для виджета "Из серии" (CollectionPart из tmdb.rs)
+export function formatCollectionMeta(part) {
+  const year = part.year || "—";
+  const rating =
+    typeof part.rating === "number" && part.rating > 0
+      ? part.rating.toFixed(2)
+      : "—";
+  return `(${year}) [${rating}]`;
+}
+
 // ключ таймкода в формате sXXeYY для сериалов и movie для фильмов; совпадает с sync.rs
 export function episodeKey(mediaType, season, episode) {
   if (mediaType === "tv") {

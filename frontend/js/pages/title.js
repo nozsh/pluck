@@ -1,4 +1,4 @@
-// страница тайтла: загружает детали через get_media_details и синхронизацию через get_title_sync,
+// страница тайтла: загружает детали (get_media_details), коллекцию (get_media_collection) и синхронизацию (get_title_sync),
 // собирает вкладку VIDEO (video-tab.js) и модальный плеер (player.js) и показывает полосу продолжения просмотра
 import {
   store,
@@ -11,6 +11,7 @@ import {
 import {
   fmtDuration,
   formatSlotSummary,
+  formatCollectionMeta,
   setStatus,
   buildTitleMetaPayload,
 } from "../utils/media.js";
@@ -95,6 +96,8 @@ export function mount(root, params = {}) {
     poster: q("#title-poster"),
     posterPlaceholder: q("#title-poster-placeholder"),
     btnLater: q("#btn-title-later"),
+    seriesWrap: q("#title-series"),
+    seriesList: q("#title-series-list"),
     name: q("#title-name"),
     original: q("#title-original"),
     tagline: q("#title-tagline"),
@@ -405,6 +408,72 @@ export function mount(root, params = {}) {
     renderTitleAction();
   }
 
+  // рисует список частей коллекции в обратном хронологическом порядке; меньше двух частей скрывает виджет
+  function renderSeries(parts) {
+    if (!Array.isArray(parts) || parts.length < 2) {
+      el.seriesList.replaceChildren();
+      el.seriesWrap.hidden = true;
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (let i = parts.length - 1; i >= 0; i -= 1) {
+      const part = parts[i];
+      const item = document.createElement("li");
+      item.className = "title-series__item";
+
+      const num = document.createElement("span");
+      num.className = "title-series__num bp-meta bp-tabular";
+      num.textContent = `${part.order}.`;
+
+      const content = document.createElement("span");
+      content.className = "title-series__content";
+
+      if (part.id === Number(id)) {
+        // текущий фильм не ссылка, а инвертированная плашка как активный пункт
+        const current = document.createElement("span");
+        current.className = "title-series__current";
+        current.setAttribute("aria-current", "page");
+        current.textContent = part.title;
+        content.appendChild(current);
+      } else {
+        const link = document.createElement("a");
+        link.className = "title-series__link";
+        link.href = `#/title/${part.media_type}/${part.id}`;
+        link.textContent = part.title;
+        content.appendChild(link);
+      }
+
+      content.appendChild(document.createTextNode(" "));
+
+      const meta = document.createElement("span");
+      meta.className = "title-series__meta bp-meta bp-tabular";
+      meta.textContent = formatCollectionMeta(part);
+      content.appendChild(meta);
+
+      item.appendChild(num);
+      item.appendChild(content);
+      fragment.appendChild(item);
+    }
+
+    el.seriesList.replaceChildren(fragment);
+    el.seriesWrap.hidden = false;
+  }
+
+  // фоновая загрузка коллекции через get_media_collection без блокировки рендера и без ошибок на странице
+  async function fetchCollection(collectionId) {
+    if (!collectionId || mediaType !== "movie") return;
+    try {
+      const parts = await invoke("get_media_collection", {
+        collectionId,
+      });
+      if (destroyed) return;
+      renderSeries(parts);
+    } catch (_) {
+      // при ошибке виджет остается скрытым, страница тайтла продолжает работать
+    }
+  }
+
   // параллельно запрашивает get_media_details и get_title_sync, затем отрисовывает страницу
   async function fetchDetails() {
     if (loadingDetails || details) return;
@@ -425,6 +494,7 @@ export function mount(root, params = {}) {
       details = data;
       setStatus(el.status, "ok", "");
       renderDetails(data);
+      void fetchCollection(data.collection_id);
       renderResumeBar();
       if (activeTab === "video") {
         videoTab.ensureLoaded();
