@@ -1,6 +1,6 @@
 [package]
 name = "pluck"
-version = "0.3.0"
+version = "0.4.0"
 description = "Free and open-source. It just works."
 authors = ["X"]
 license = "AGPL-3.0"
