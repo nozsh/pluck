@@ -4,9 +4,7 @@
     <div class="bp-cluster bp-gap-4">
       <!-- переключатель вкладок; активная вкладка запоминается в store.rootTab -->
       <nav class="title-tabs bp-tab-list" data-role="tabs" role="tablist">
-        <button id="root-tab-feed" class="title-tabs__btn bp-tab bp-upper" type="button" role="tab" data-tab="feed" aria-selected="true">
-          Лента
-        </button>
+        <button id="root-tab-feed" class="title-tabs__btn bp-tab bp-upper" type="button" role="tab" data-tab="feed" aria-selected="true" data-i18n="page.root.tabs.feed"></button>
         <button
           id="root-tab-watching"
           class="title-tabs__btn bp-tab bp-upper"
@@ -14,9 +12,8 @@
           role="tab"
           data-tab="watching"
           aria-selected="false"
-        >
-          Смотрю
-        </button>
+          data-i18n="page.root.tabs.watching"
+        ></button>
         <button
           id="root-tab-later"
           class="title-tabs__btn bp-tab bp-upper"
@@ -24,9 +21,8 @@
           role="tab"
           data-tab="later"
           aria-selected="false"
-        >
-          Потом
-        </button>
+          data-i18n="page.root.tabs.later"
+        ></button>
         <button
           id="root-tab-viewed"
           class="title-tabs__btn bp-tab bp-upper"
@@ -34,15 +30,14 @@
           role="tab"
           data-tab="viewed"
           aria-selected="false"
-        >
-          Просмотрено
-        </button>
+          data-i18n="page.root.tabs.viewed"
+        ></button>
       </nav>
     </div>
 
     <div data-role="actions">
       <!-- принудительно обновляет данные активной вкладки, сбрасывая кеш store.js -->
-      <button id="btn-root-refresh" class="bp-btn bp-btn--sm bp-meta bp-tabular" type="button">Обновить</button>
+      <button id="btn-root-refresh" class="bp-btn bp-btn--sm bp-meta bp-tabular" type="button" data-i18n="page.root.actions.refresh"></button>
     </div>
   </header>
 

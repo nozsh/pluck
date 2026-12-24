@@ -1,6 +1,7 @@
 // hash-роутер SPA: загружает html-шаблоны и модули страниц, вызывает mount/unmount
 // и восстанавливает позицию скролла; подписан на статус Lampac из store.js
 import { initStore, subscribe, store } from "./store.js";
+import { initI18n, applyI18n, t } from "./i18n.js";
 
 const viewEl = document.getElementById("view");
 const serverBadgeEl = document.getElementById("global-server-state");
@@ -206,15 +207,15 @@ function updateGlobalServerBadge(status) {
   if (phase === "running") {
     serverBadgeEl.dataset.status = "running";
     serverBadgeEl.classList.add("bp-status--ok");
-    serverBadgeEl.textContent = "SERVER: RUNNING";
+    serverBadgeEl.textContent = t("topbar.server.running");
   } else if (phase === "starting") {
     serverBadgeEl.dataset.status = "busy";
     serverBadgeEl.classList.add("bp-status--warn");
-    serverBadgeEl.textContent = "SERVER: STARTING...";
+    serverBadgeEl.textContent = t("topbar.server.starting");
   } else {
     serverBadgeEl.dataset.status = "stopped";
     serverBadgeEl.classList.add("bp-status--err");
-    serverBadgeEl.textContent = "SERVER: STOPPED";
+    serverBadgeEl.textContent = t("topbar.server.stopped");
   }
 }
 
@@ -272,6 +273,7 @@ async function navigate() {
     if (seq !== navSeq) return;
 
     viewEl.innerHTML = html;
+    applyI18n(viewEl);
     if (typeof mod.mount === "function") {
       currentUnmount = mod.mount(viewEl, route.params) ?? null;
     }
@@ -284,7 +286,7 @@ async function navigate() {
     }
   } catch (err) {
     if (seq !== navSeq) return;
-    viewEl.innerHTML = `<section><h1>ROUTE ERROR</h1><pre class="error-pre">${err}</pre></section>`;
+    viewEl.innerHTML = `<section><h1>${t("router.route_error_title")}</h1><pre class="error-pre">${err}</pre></section>`;
   }
 }
 
@@ -292,11 +294,16 @@ subscribe("status", updateGlobalServerBadge);
 
 window.addEventListener("hashchange", navigate);
 
-initStore().then(() => {
-  updateGlobalServerBadge(store.status);
-  if (!window.location.hash) {
-    window.location.hash = "#/";
-  } else {
-    navigate();
-  }
-});
+initI18n()
+  .then(() => {
+    applyI18n(document);
+    return initStore();
+  })
+  .then(() => {
+    updateGlobalServerBadge(store.status);
+    if (!window.location.hash) {
+      window.location.hash = "#/";
+    } else {
+      navigate();
+    }
+  });

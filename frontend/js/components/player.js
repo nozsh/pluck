@@ -2,6 +2,7 @@
 // качества и субтитры в панели плеера, синхронизация прогресса с Lampac,
 // переход к следующей серии и передача воспроизведения в VLC
 import { invoke } from "../store.js";
+import { t } from "../i18n.js";
 import {
   fmtClock,
   setStatus,
@@ -27,9 +28,6 @@ import {
   closeVlcSession,
 } from "./player/vlc-bridge.js";
 
-// подсказка горячих клавиш, выводимая рядом с качеством в подвале плеера
-const PLAYER_HINTS = "F экран · ←/→ перемотка · ↑/↓ звук · ESC выход";
-
 // синхронизирует полноэкранный режим ArtPlayer с окном Tauri в обход проблем WebView2 на Windows
 async function syncTauriFullscreen(isFullscreen) {
   try {
@@ -51,7 +49,7 @@ export function createPlayer({
   onEpisodeSwitched,
 }) {
   if (!window.Artplayer) {
-    throw new Error("Не загружен frontend/js/vendor/artplayer.min.js");
+    throw new Error(t("component.player.err_artplayer_missing"));
   }
 
   // отключаем встроенные хоткеи ArtPlayer, чтобы они не конфликтовали с handlePlayerKeydown и dialog
@@ -167,7 +165,10 @@ export function createPlayer({
 
   // обновляет строку с текущим качеством и подсказкой горячих клавиш
   function setPlayerFootMeta(quality) {
-    el.playerFootMeta.textContent = `КАЧЕСТВО: ${quality} · ${PLAYER_HINTS}`;
+    el.playerFootMeta.textContent = t("component.player.foot_meta", {
+      quality,
+      hints: t("component.player.hints"),
+    });
   }
 
   // выводит название, год и рейтинг тайтла под плеером из уже загруженных get_media_details
@@ -306,7 +307,7 @@ export function createPlayer({
       // переключаем качество с новым seq, чтобы отсечь устаревший ответ probe_stream
       const seq = ++playerNavSeq;
       const wasInVlc = activeModalVlcSessionId !== null;
-      const t = wasInVlc
+      const resumeAt = wasInVlc
         ? playSession?.lastKnownTime || 0
         : videoEl.currentTime || 0;
 
@@ -318,7 +319,10 @@ export function createPlayer({
 
       setPlayerFootMeta(item.label);
       art.loading.show = true;
-      setPlayerStatus("busy", `Переключаю на ${item.label}...`);
+      setPlayerStatus(
+        "busy",
+        t("component.player.switching_quality", { label: item.label }),
+      );
 
       try {
         const probed = await invoke("probe_stream", { url: item.url });
@@ -343,18 +347,18 @@ export function createPlayer({
 
         if (wasInVlc && vlcAvailable && currentStream?.url) {
           art.loading.show = false;
-          if (playSession) playSession.lastKnownTime = t;
+          if (playSession) playSession.lastKnownTime = resumeAt;
           await openCurrentInVlc();
         } else {
           setPlayerStatus("ok", "");
-          attachCurrentStream(t, seq, true);
+          attachCurrentStream(resumeAt, seq, true);
         }
       } catch (err) {
         if (!isValidSeq(seq)) return;
         art.loading.show = false;
         setPlayerStatus(
           "error",
-          `Не удалось переключить качество: ${err}`,
+          t("component.player.err_switch_quality", { err }),
         );
       }
     });
@@ -400,7 +404,7 @@ export function createPlayer({
     const vlcTarget = engine.getVlcTarget(currentStream);
 
     if (el.btnOpenVlc) el.btnOpenVlc.disabled = true;
-    setPlayerStatus("busy", "Запускаю VLC...");
+    setPlayerStatus("busy", t("component.player.vlc.starting"));
 
     try {
       await new Promise((r) => requestAnimationFrame(r));
@@ -444,8 +448,17 @@ export function createPlayer({
             duration > 0
               ? `${fmtClock(time)} / ${fmtClock(duration)}`
               : fmtClock(time);
-          const stateLabel = state === "paused" ? "пауза" : "идет";
-          setPlayerStatus("ok", `VLC (${stateLabel}): ${clock}`);
+          const stateLabel =
+            state === "paused"
+              ? t("component.player.vlc.state_paused")
+              : t("component.player.vlc.state_playing");
+          setPlayerStatus(
+            "ok",
+            t("component.player.vlc.status_progress", {
+              state: stateLabel,
+              clock,
+            }),
+          );
         },
         onUiExit: ({ time, duration, progress }) => {
           if (
@@ -471,8 +484,14 @@ export function createPlayer({
               el.btnJumpSaved.hidden = false;
             }
           }
-          const suffix = time > 0 ? ` (${fmtClock(time)})` : "";
-          setPlayerStatus("ok", `VLC закрыт${suffix}`);
+          setPlayerStatus(
+            "ok",
+            time > 0
+              ? t("component.player.vlc.status_closed_at", {
+                  clock: fmtClock(time),
+                })
+              : t("component.player.vlc.status_closed"),
+          );
 
           if (currentStream && !currentStream.hadError) {
             attachCurrentStream(time, playerNavSeq, false);
@@ -487,11 +506,14 @@ export function createPlayer({
       el.btnOpenVlc?.classList.remove("bp-btn--primary");
       setPlayerStatus(
         "ok",
-        "VLC запущен — прогресс синхронизируется автоматически.",
+        t("component.player.vlc.started"),
       );
     } catch (err) {
       if (!isValidSeq(seq)) return;
-      setPlayerStatus("error", `Не удалось запустить VLC: ${err}`);
+      setPlayerStatus(
+        "error",
+        t("component.player.vlc.err_start", { err }),
+      );
     } finally {
       if (!isDestroyed() && el.btnOpenVlc) {
         el.btnOpenVlc.disabled = false;
@@ -599,7 +621,7 @@ export function createPlayer({
     const eTag = `E${String(nextEpisodeTarget.episode).padStart(2, "0")}`;
     el.btnNextEp.textContent = nextEpisodeTarget.isNextSeason
       ? `${sTag}${eTag} ⏭`
-      : `След. ${eTag} ⏭`;
+      : t("component.player.next_episode", { episode: eTag });
     el.btnNextEp.disabled = false;
     el.btnNextEp.hidden = false;
   }
@@ -624,7 +646,7 @@ export function createPlayer({
 
     try {
       if (wasInVlc) {
-        setPlayerStatus("busy", "Переключаю серию в VLC...");
+        setPlayerStatus("busy", t("component.player.vlc.switching_episode"));
         await closeVlcSession(prevVlcId);
       } else if (playSession?.committed) {
         await flushSessionProgress(false);
@@ -640,10 +662,12 @@ export function createPlayer({
         engine.stop();
         art.loading.show = true;
         const sTag = `S${String(target.season).padStart(2, "0")}`;
-        el.playerTitle.textContent = `Загрузка ${sTag}...`;
+        el.playerTitle.textContent = t("component.player.loading_season", {
+          season: sTag,
+        });
         setPlayerStatus(
           "busy",
-          `Ищу источники для сезона ${sTag}...`,
+          t("component.player.searching_season_sources", { season: sTag }),
         );
 
         const newFeed = await invoke("get_video_sources", {
@@ -655,7 +679,7 @@ export function createPlayer({
           art.loading.show = false;
           setPlayerStatus(
             "error",
-            `Источники для сезона ${sTag} не найдены.`,
+            t("component.player.err_no_season_sources", { season: sTag }),
           );
           return;
         }
@@ -678,7 +702,7 @@ export function createPlayer({
         const tag = `S${String(target.season).padStart(2, "0")}E${String(targetEpisode).padStart(2, "0")}`;
         setPlayerStatus(
           "error",
-          `Не найден источник для ${tag}. Выбери вручную на вкладке VIDEO.`,
+          t("component.player.err_no_source_next", { tag }),
         );
         return;
       }
@@ -696,7 +720,7 @@ export function createPlayer({
       art.loading.show = false;
       setPlayerStatus(
         "error",
-        `Не удалось переключиться на следующую серию: ${err}`,
+        t("component.player.err_next_episode", { err }),
       );
     } finally {
       switchingEpisode = false;
@@ -772,7 +796,7 @@ export function createPlayer({
       }
       setPlayerStatus(
         "error",
-        "Нет картинки (кодек HEVC/H.265 или DMA-BUF в WebKitGTK). Попробуй VLC, другое качество или источник.",
+        t("component.player.err_no_video_frame"),
       );
     }
   });
@@ -790,7 +814,9 @@ export function createPlayer({
     }
     setPlayerStatus(
       "error",
-      `Плеер не смог воспроизвести поток (MediaError ${code ?? "?"}). Попробуй открыть в VLC или выбрать другой источник.`,
+      t("component.player.err_media_playback", {
+        code: code ?? t("common.unknown"),
+      }),
     );
   });
 
@@ -969,7 +995,7 @@ export function createPlayer({
     art.loading.show = true;
     videoEl.focus({ preventScroll: true });
 
-    setPlayerStatus("busy", "Получаю ссылку на поток...");
+    setPlayerStatus("busy", t("component.player.status_resolving"));
 
     try {
       const resolved = await invoke("resolve_video_stream", {
@@ -1024,7 +1050,10 @@ export function createPlayer({
     } catch (err) {
       if (!isValidSeq(seq)) return;
       art.loading.show = false;
-      setPlayerStatus("error", `Не удалось запустить поток: ${err}`);
+      setPlayerStatus(
+        "error",
+        t("component.player.err_start_stream", { err }),
+      );
     }
   }
 

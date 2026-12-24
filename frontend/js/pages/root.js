@@ -13,6 +13,7 @@ import {
   loadLaterList,
   invalidateLaterList,
 } from "../store.js";
+import { t } from "../i18n.js";
 import { fmtClock, setStatus, buildTitleMetaPayload } from "../utils/media.js";
 import { createPhotoPlaceholder } from "../components/photo-placeholder.js";
 
@@ -57,7 +58,12 @@ function createCardShell(item, className = "", { afterPoster } = {}) {
     img.loading = "lazy";
     posterWrap.appendChild(img);
   } else {
-    posterWrap.appendChild(createPhotoPlaceholder("media-card__placeholder", "NO COVER"));
+    posterWrap.appendChild(
+      createPhotoPlaceholder(
+        "media-card__placeholder",
+        t("component.placeholder.no_cover"),
+      ),
+    );
   }
   article.appendChild(posterWrap);
 
@@ -133,14 +139,17 @@ function createWatchingCardEl(item, onViewed, onRemove) {
     slot?.episode != null
   ) {
     const tag = `S${String(slot.season).padStart(2, "0")}E${String(slot.episode).padStart(2, "0")}`;
-    infoParts.push(slot.time <= 0 ? `Далее ${tag}` : tag);
+    infoParts.push(
+      slot.time <= 0 ? t("util.media.next_episode", { tag }) : tag,
+    );
   }
   if (slot?.duration > 0 && slot?.time > 0) {
     infoParts.push(`${fmtClock(slot.time)} / ${fmtClock(slot.duration)}`);
   }
   const progressMeta = document.createElement("p");
   progressMeta.className = "media-card__meta watching-card__time";
-  progressMeta.textContent = infoParts.join(" · ") || "В процессе";
+  progressMeta.textContent =
+    infoParts.join(" · ") || t("page.root.card.in_progress");
   body.appendChild(progressMeta);
 
   if (slot?.voice || slot?.balancer) {
@@ -155,12 +164,14 @@ function createWatchingCardEl(item, onViewed, onRemove) {
   const actions = document.createElement("div");
   actions.className = "watching-card__actions";
 
-  const btnViewed = createCardActionButton("✓ Просмотрено", "", (btn) =>
-    onViewed(item, btn),
+  const btnViewed = createCardActionButton(
+    t("common.mark_viewed"),
+    "",
+    (btn) => onViewed(item, btn),
   );
   const btnRemove = createCardActionButton(
     "✕",
-    "Убрать",
+    t("page.root.card.remove_short_title"),
     (btn) => onRemove(item, btn),
     "bp-btn--danger",
   );
@@ -189,13 +200,13 @@ function createViewedCardEl(item, onRemove, onReturn) {
   actions.className = "watching-card__actions";
 
   const btnReturn = createCardActionButton(
-    "↶ Вернуть",
-    "Вернуть в «Смотрю»",
+    t("page.root.card.return_text"),
+    t("page.root.card.return_title"),
     (btn) => onReturn(item, btn),
   );
   const btnRemove = createCardActionButton(
-    "✕ Убрать",
-    "Убрать из просмотренных",
+    t("common.remove"),
+    t("page.root.card.remove_viewed_title"),
     (btn) => onRemove(item, btn),
     "bp-btn--danger",
   );
@@ -221,8 +232,8 @@ function createLaterCardEl(item, onRemove) {
   actions.className = "watching-card__actions";
 
   const btnRemove = createCardActionButton(
-    "✕ Удалить",
-    "Удалить из «Потом»",
+    t("page.root.card.delete_text"),
+    t("page.root.card.delete_title"),
     (btn) => onRemove(item, btn),
     "bp-btn--danger",
   );
@@ -248,7 +259,9 @@ function createSectionEl(section) {
     const err = document.createElement("pre");
     err.className = "feed-section__error error-pre";
     err.dataset.status = "error";
-    err.textContent = `ERROR: ${section.error}`;
+    err.textContent = t("page.root.feed.section_error", {
+      err: section.error,
+    });
     sec.appendChild(err);
     return sec;
   }
@@ -298,9 +311,9 @@ export function mount(root) {
       listEl: watchingListEl,
       field: "watchingList",
       event: "watching-list",
-      label: "Смотрю",
-      empty: "Список «Смотрю сейчас» пуст.",
-      busy: "Загрузка списка просмотров...",
+      label: t("page.root.tabs.watching"),
+      empty: t("page.root.empty.watching"),
+      busy: t("page.root.busy.watching"),
       load: loadWatchingList,
       invalidate: invalidateWatchingList,
       removeCommand: "remove_from_watching",
@@ -318,9 +331,9 @@ export function mount(root) {
       listEl: viewedListEl,
       field: "viewedList",
       event: "viewed-list",
-      label: "Просмотрено",
-      empty: "Список «Просмотрено» пуст.",
-      busy: "Загрузка просмотренного...",
+      label: t("page.root.tabs.viewed"),
+      empty: t("page.root.empty.viewed"),
+      busy: t("page.root.busy.viewed"),
       load: loadViewedList,
       invalidate: invalidateViewedList,
       removeCommand: "remove_from_viewed",
@@ -338,9 +351,9 @@ export function mount(root) {
       listEl: laterListEl,
       field: "laterList",
       event: "later-list",
-      label: "Потом",
-      empty: "Список «Потом» пуст.",
-      busy: "Загрузка списка «Потом»...",
+      label: t("page.root.tabs.later"),
+      empty: t("page.root.empty.later"),
+      busy: t("page.root.busy.later"),
       load: loadLaterList,
       invalidate: invalidateLaterList,
       removeCommand: "remove_from_later",
@@ -354,7 +367,10 @@ export function mount(root) {
   // обновляет счетчик элементов на вкладке списка
   function updateTabLabel(tabEl, label, list) {
     const count = Array.isArray(list) ? list.length : 0;
-    tabEl.textContent = count > 0 ? `${label} (${count})` : label;
+    tabEl.textContent =
+      count > 0
+        ? t("page.root.tabs.with_count", { label, count })
+        : label;
   }
 
   // перерисовывает секции ленты TMDB
@@ -382,7 +398,7 @@ export function mount(root) {
     try {
       await action();
     } catch (err) {
-      setStatus(statusEl, "error", `Ошибка: ${err}`);
+      setStatus(statusEl, "error", t("common.err_action", { err }));
     } finally {
       btn.disabled = false;
     }
@@ -438,13 +454,17 @@ export function mount(root) {
   async function fetchFeed(force = false) {
     if (loadingFeed) return;
     if (store.status?.server_phase !== "running") {
-      setStatus(statusEl, "stopped", "Сервер Lampac не готов.");
+      setStatus(
+        statusEl,
+        "stopped",
+        t("page.root.status.server_not_ready"),
+      );
       return;
     }
 
     loadingFeed = true;
     btnRefresh.disabled = true;
-    setStatus(statusEl, "busy", "Загрузка каталога из TMDB/CUB...");
+    setStatus(statusEl, "busy", t("page.root.status.feed_loading"));
 
     try {
       const feed = await loadHomeFeed(force);
@@ -453,7 +473,11 @@ export function mount(root) {
       renderFeed(feed);
     } catch (err) {
       if (destroyed) return;
-      setStatus(statusEl, "error", `Не удалось загрузить каталог: ${err}`);
+      setStatus(
+        statusEl,
+        "error",
+        t("page.root.status.err_load_feed", { err }),
+      );
     } finally {
       loadingFeed = false;
       if (!destroyed) {
@@ -467,7 +491,11 @@ export function mount(root) {
     const config = LIBRARY_LISTS[key];
     if (loading[key]) return;
     if (store.status?.server_phase !== "running") {
-      setStatus(config.status, "stopped", "Сервер Lampac не готов.");
+      setStatus(
+        config.status,
+        "stopped",
+        t("page.root.status.server_not_ready"),
+      );
       return;
     }
 
@@ -482,7 +510,11 @@ export function mount(root) {
       renderLibraryList(key, list);
     } catch (err) {
       if (destroyed) return;
-      setStatus(config.status, "error", `Не удалось загрузить список: ${err}`);
+      setStatus(
+        config.status,
+        "error",
+        t("page.root.status.err_load_list", { err }),
+      );
     } finally {
       loading[key] = false;
     }
@@ -536,12 +568,12 @@ export function mount(root) {
     } else if (phase === "starting") {
       btnRefresh.disabled = true;
       if (!store.homeFeed) {
-        setStatus(statusEl, "busy", "Запуск сервера...");
+        setStatus(statusEl, "busy", t("page.root.status.server_starting"));
       }
     } else {
       btnRefresh.disabled = true;
       if (!store.homeFeed) {
-        setStatus(statusEl, "stopped", "Сервер остановлен.");
+        setStatus(statusEl, "stopped", t("page.root.status.server_stopped"));
       }
     }
   }

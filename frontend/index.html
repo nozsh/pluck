@@ -17,15 +17,15 @@
         </a>
 
         <!-- используем bp-cluster вместо bp-nav, чтобы стили .bp-nav a не перебивали рамки кнопок -->
-        <nav class="bp-cluster bp-gap-2" data-role="nav" aria-label="Навигация">
-          <a href="#/" data-route="root" class="bp-btn bp-btn--sm bp-btn--mono" hidden>Главная</a>
-          <a href="#/config" data-route="config" class="bp-btn bp-btn--sm bp-btn--mono">Конфиг</a>
-          <a href="#/update" data-route="update" class="bp-btn bp-btn--sm bp-btn--mono">Обновления</a>
+        <nav class="bp-cluster bp-gap-2" data-role="nav" data-i18n-aria="topbar.nav_aria">
+          <a href="#/" data-route="root" class="bp-btn bp-btn--sm bp-btn--mono" data-i18n="topbar.nav_root" hidden></a>
+          <a href="#/config" data-route="config" class="bp-btn bp-btn--sm bp-btn--mono" data-i18n="topbar.nav_config"></a>
+          <a href="#/update" data-route="update" class="bp-btn bp-btn--sm bp-btn--mono" data-i18n="topbar.nav_update"></a>
         </nav>
       </div>
 
       <!-- индикатор фазы сервера Lampac: router.js обновляет его по событию status из store.js -->
-      <span class="bp-status" id="global-server-state" data-status="stopped">SERVER: STOPPED</span>
+      <span class="bp-status" id="global-server-state" data-status="stopped" data-i18n="topbar.server.stopped"></span>
 
       <!-- правая группа шапки: глобальный поиск и кнопка возврата наверх одной высоты -->
       <div class="bp-flex bp-align-stretch bp-gap-2">
@@ -35,19 +35,21 @@
             class="global-search__input"
             type="search"
             name="q"
-            placeholder="🔎⚡🎬 (u: актер)"
+            data-i18n-placeholder="topbar.search_placeholder"
             autocomplete="off"
           />
-          <button class="bp-btn bp-btn--sm global-search__btn" type="submit">Найти</button>
+          <button class="bp-btn bp-btn--sm global-search__btn" type="submit" data-i18n="topbar.search_submit"></button>
         </form>
 
         <button
           id="btn-scroll-top"
           class="global-scroll-top bp-btn bp-btn--sm bp-btn--icon"
           type="button"
-          title="Наверх"
-          aria-label="Наверх"
-        >↑</button>
+          data-i18n-title="topbar.scroll_top"
+          data-i18n-aria="topbar.scroll_top"
+        >
+          ↑
+        </button>
       </div>
     </header>
 

@@ -8,6 +8,7 @@ import {
   invalidateViewedList,
   invalidateLaterList,
 } from "../store.js";
+import { t } from "../i18n.js";
 import {
   fmtDuration,
   formatSlotSummary,
@@ -124,8 +125,8 @@ export function mount(root, params = {}) {
   let titleSync = null;
   let activeTab = "info";
 
-  el.metaId.textContent = `${String(mediaType ?? "?").toUpperCase()} // TMDB:${id ?? "?"}`;
-  decoratePhotoPlaceholder(el.posterPlaceholder, "NO COVER");
+  el.metaId.textContent = `${String(mediaType ?? t("common.unknown")).toUpperCase()} // TMDB:${id ?? t("common.unknown")}`;
+  decoratePhotoPlaceholder(el.posterPlaceholder, t("component.placeholder.no_cover"));
 
   // подключаем вкладку VIDEO и плеер, передавая им геттеры текущих деталей и синхронизации
 
@@ -195,7 +196,7 @@ export function mount(root, params = {}) {
       await action();
       await fetchTitleSync();
     } catch (err) {
-      setStatus(el.status, "error", `Ошибка: ${err}`);
+      setStatus(el.status, "error", t("common.err_action", { err }));
     } finally {
       btn.disabled = false;
     }
@@ -216,7 +217,7 @@ export function mount(root, params = {}) {
     const base = "bp-btn bp-btn--sm bp-btn--block bp-mt-3";
     if (!titleSync) {
       el.btnLater.className = base;
-      el.btnLater.textContent = "+ Добавить";
+      el.btnLater.textContent = t("page.title.actions.add");
       el.btnLater.title = "";
       el.btnLater.disabled = true;
       return;
@@ -226,16 +227,16 @@ export function mount(root, params = {}) {
     el.btnLater.disabled = false;
     if (state === "watching") {
       el.btnLater.className = `${base} bp-btn--danger`;
-      el.btnLater.textContent = "✕ Убрать";
-      el.btnLater.title = "Убрать из «Смотрю»";
+      el.btnLater.textContent = t("common.remove");
+      el.btnLater.title = t("page.title.actions.remove_watching_title");
     } else if (state === "later") {
       el.btnLater.className = `${base} bp-btn--danger`;
-      el.btnLater.textContent = "− Добавлено";
-      el.btnLater.title = "Удалить из «Потом»";
+      el.btnLater.textContent = t("page.title.actions.added");
+      el.btnLater.title = t("page.title.actions.remove_later_title");
     } else {
       el.btnLater.className = base;
-      el.btnLater.textContent = "+ Добавить";
-      el.btnLater.title = "Добавить в «Потом»";
+      el.btnLater.textContent = t("page.title.actions.add");
+      el.btnLater.title = t("page.title.actions.add_later_title");
     }
   }
 
@@ -256,13 +257,13 @@ export function mount(root, params = {}) {
       const btnResume = document.createElement("button");
       btnResume.type = "button";
       btnResume.className = "bp-btn bp-btn--sm bp-btn--primary";
-      btnResume.textContent = "Продолжить";
+      btnResume.textContent = t("page.title.actions.resume");
       btnResume.addEventListener("click", () => switchTab("video"));
 
       const btnViewed = document.createElement("button");
       btnViewed.type = "button";
       btnViewed.className = "bp-btn bp-btn--sm bp-btn--ghost";
-      btnViewed.textContent = "✓ Просмотрено";
+      btnViewed.textContent = t("common.mark_viewed");
       btnViewed.addEventListener("click", () =>
         runTitleAction(btnViewed, async () => {
           await invoke("mark_title_viewed", {
@@ -280,7 +281,7 @@ export function mount(root, params = {}) {
     }
 
     if (titleSync.is_viewed) {
-      el.resumeText.textContent = "Статус: Просмотрено ✓";
+      el.resumeText.textContent = t("page.title.actions.status_viewed");
       el.resumeActions.replaceChildren();
       el.resumeBar.hidden = false;
       return;
@@ -378,22 +379,31 @@ export function mount(root, params = {}) {
       el.tagline.hidden = true;
     }
 
-    el.year.textContent = d.year ?? "—";
-    el.type.textContent = d.media_type === "tv" ? "SERIES" : "MOVIE";
+    el.year.textContent = d.year ?? t("common.dash");
+    el.type.textContent =
+      d.media_type === "tv"
+        ? t("page.title.meta.type_series")
+        : t("page.title.meta.type_movie");
     el.rating.textContent =
-      d.rating > 0 ? `★ ${d.rating.toFixed(1)} (${d.vote_count})` : "—";
+      d.rating > 0
+        ? `★ ${d.rating.toFixed(1)} (${d.vote_count})`
+        : t("common.dash");
     el.duration.textContent = fmtDuration(d);
-    el.releaseStatus.textContent = d.status ?? "—";
-    el.genres.textContent = d.genres.length ? d.genres.join(", ") : "—";
+    el.releaseStatus.textContent = d.status ?? t("common.dash");
+    el.genres.textContent = d.genres.length
+      ? d.genres.join(", ")
+      : t("common.dash");
     el.countries.textContent = d.countries.length
       ? d.countries.join(", ")
-      : "—";
+      : t("common.dash");
     el.directorsLabel.textContent =
-      d.media_type === "tv" ? "СОЗДАТЕЛИ" : "РЕЖИССЕР(Ы)";
+      d.media_type === "tv"
+        ? t("page.title.meta.directors_tv")
+        : t("page.title.meta.directors_movie");
     el.directors.textContent = d.directors.length
       ? d.directors.join(", ")
-      : "—";
-    el.overview.textContent = d.overview || "Описание отсутствует.";
+      : t("common.dash");
+    el.overview.textContent = d.overview || t("page.title.meta.no_overview");
 
     if (d.cast.length > 0) {
       el.castList.replaceChildren(...d.cast.map(createCastCard));
@@ -476,12 +486,12 @@ export function mount(root, params = {}) {
   async function fetchDetails() {
     if (loadingDetails || details) return;
     if (!mediaType || !id) {
-      setStatus(el.status, "error", "Некорректный адрес страницы.");
+      setStatus(el.status, "error", t("page.title.status.err_invalid_route"));
       return;
     }
 
     loadingDetails = true;
-    setStatus(el.status, "busy", "Загрузка информации о тайтле...");
+    setStatus(el.status, "busy", t("page.title.status.loading_details"));
 
     try {
       const [data] = await Promise.all([
@@ -499,7 +509,11 @@ export function mount(root, params = {}) {
       }
     } catch (err) {
       if (destroyed) return;
-      setStatus(el.status, "error", `Не удалось загрузить информацию: ${err}`);
+      setStatus(
+        el.status,
+        "error",
+        t("page.title.status.err_load_details", { err }),
+      );
     } finally {
       loadingDetails = false;
     }
@@ -513,9 +527,9 @@ export function mount(root, params = {}) {
     if (s.server_phase === "running") {
       fetchDetails();
     } else if (s.server_phase === "starting") {
-      setStatus(el.status, "busy", "Ожидание запуска Lampac...");
+      setStatus(el.status, "busy", t("common.waiting_lampac"));
     } else {
-      setStatus(el.status, "stopped", "Сервер Lampac остановлен.");
+      setStatus(el.status, "stopped", t("common.server_stopped"));
     }
   }
 

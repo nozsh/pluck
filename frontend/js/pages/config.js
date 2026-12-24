@@ -8,6 +8,7 @@ import {
   invalidateWatchingList,
   invalidateViewedList,
 } from "../store.js";
+import { t, tp } from "../i18n.js";
 import { setStatus } from "../utils/media.js";
 
 // экранирует спецсимволы перед вставкой текста в html-подсветку
@@ -18,10 +19,16 @@ function escapeHtml(str) {
 // переводит байты в читаемый формат B/KB/MB/GB
 function fmtBytes(bytes) {
   const b = Number(bytes || 0);
-  if (b < 1024) return `${b} B`;
-  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
-  if (b < 1024 * 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(2)} MB`;
-  return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  if (b < 1024) return t("page.config.units.b", { value: b });
+  if (b < 1024 * 1024) {
+    return t("page.config.units.kb", { value: (b / 1024).toFixed(1) });
+  }
+  if (b < 1024 * 1024 * 1024) {
+    return t("page.config.units.mb", { value: (b / (1024 * 1024)).toFixed(2) });
+  }
+  return t("page.config.units.gb", {
+    value: (b / (1024 * 1024 * 1024)).toFixed(2),
+  });
 }
 
 // ищет комментарии // и /* */ строго вне строковых литералов, чтобы показать позицию ошибки в init.conf
@@ -60,14 +67,18 @@ function findJsonComment(text) {
 // проверяет непустой JSON-объект без комментариев; дублирует validate_init_conf в config.rs
 function validateJsonText(text) {
   if (!text.trim()) {
-    return { ok: false, error: "Файл пуст — ожидается JSON-объект { ... }" };
+    return { ok: false, error: t("page.config.err.empty_file") };
   }
 
   const comment = findJsonComment(text);
   if (comment) {
     return {
       ok: false,
-      error: `Комментарии (${comment.kind}) не поддерживаются в init.conf — строка ${comment.line}, столбец ${comment.col}`,
+      error: t("page.config.err.comments_unsupported", {
+        kind: comment.kind,
+        line: comment.line,
+        col: comment.col,
+      }),
     };
   }
 
@@ -76,12 +87,15 @@ function validateJsonText(text) {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return {
         ok: false,
-        error: "Корнем init.conf должен быть JSON-объект { ... }",
+        error: t("page.config.err.root_object"),
       };
     }
     return { ok: true, parsed };
   } catch (err) {
-    return { ok: false, error: `Ошибка синтаксиса JSON: ${err.message}` };
+    return {
+      ok: false,
+      error: t("page.config.err.json_syntax", { err: err.message }),
+    };
   }
 }
 
@@ -135,24 +149,19 @@ function highlightJson(text) {
 // тексты двухшагового подтверждения для областей очистки cache, database и all
 const SCOPE_DESCRIPTIONS = {
   cache: {
-    title: "Очистка кэша (data/cache)",
-    step1:
-      "Будут удалены все временные файлы из data/cache. История просмотров и тайминги не пострадают.",
-    step2: "Точно очистить data/cache и перезапустить Lampac?",
+    title: t("page.config.scope.cache.title"),
+    step1: t("page.config.scope.cache.step1"),
+    step2: t("page.config.scope.cache.step2"),
   },
   database: {
-    title: "Удаление базы данных (data/database)",
-    step1:
-      "Будут удалены все файлы из data/database: тайминги TimeCode, «Смотрю сейчас» и «Просмотрено».",
-    step2:
-      "Подтвердите удаление data/database. Вся история просмотров и тайминги будут потеряны.",
+    title: t("page.config.scope.database.title"),
+    step1: t("page.config.scope.database.step1"),
+    step2: t("page.config.scope.database.step2"),
   },
   all: {
-    title: "Полная очистка data/",
-    step1:
-      "Будут удалены все данные из data/ (включая cache и database). Ваш config/init.conf останется нетронутым.",
-    step2:
-      "Подтвердите полное удаление содержимого data/. Восстановить данные будет невозможно.",
+    title: t("page.config.scope.all.title"),
+    step1: t("page.config.scope.all.step1"),
+    step2: t("page.config.scope.all.step2"),
   },
 };
 
@@ -210,8 +219,8 @@ export function mount(root) {
     if (check.ok) {
       el.validation.dataset.status = "ok";
       el.validation.textContent = dirty
-        ? "JSON валиден · есть несохраненные изменения"
-        : "JSON валиден";
+        ? t("page.config.validation.dirty")
+        : t("page.config.validation.ok");
     } else {
       el.validation.dataset.status = "error";
       el.validation.textContent = check.error;
@@ -226,7 +235,7 @@ export function mount(root) {
   async function loadConfig() {
     busy = true;
     updateEditorState();
-    setStatus(el.status, "busy", "Читаю config/init.conf...");
+    setStatus(el.status, "busy", t("page.config.status.loading"));
     try {
       const text = await invoke("get_init_conf");
       if (destroyed) return;
@@ -235,7 +244,7 @@ export function mount(root) {
       setStatus(el.status, "ok", "");
     } catch (err) {
       if (destroyed) return;
-      setStatus(el.status, "error", `Не удалось загрузить init.conf: ${err}`);
+      setStatus(el.status, "error", t("page.config.err.load_config", { err }));
     } finally {
       busy = false;
       if (!destroyed) updateEditorState();
@@ -251,7 +260,7 @@ export function mount(root) {
 
     busy = true;
     updateEditorState();
-    setStatus(el.status, "busy", "Сохраняю init.conf и перезапускаю Lampac...");
+    setStatus(el.status, "busy", t("page.config.status.saving"));
 
     try {
       const msg = await invoke("save_init_conf", { content: text });
@@ -260,13 +269,13 @@ export function mount(root) {
       store.homeFeed = null;
       invalidateWatchingList();
       invalidateViewedList();
-      appendLog(`[config] init.conf сохранен · ${msg}`);
+      appendLog(t("page.config.log.saved", { msg }));
       await refreshStatus();
       if (destroyed) return;
-      setStatus(el.status, "ok", "Конфиг сохранен, Lampac перезапущен.");
+      setStatus(el.status, "ok", t("page.config.status.saved_ok"));
     } catch (err) {
       if (destroyed) return;
-      setStatus(el.status, "error", `Ошибка сохранения: ${err}`);
+      setStatus(el.status, "error", t("page.config.err.save_config", { err }));
     } finally {
       busy = false;
       if (!destroyed) updateEditorState();
@@ -317,13 +326,26 @@ export function mount(root) {
     try {
       const s = await invoke("get_data_stats");
       if (destroyed) return;
-      el.dataMeta.textContent = `${s.data_dir} · ${fmtBytes(s.total_bytes)} (${s.total_files} файлов)`;
-      el.statCache.textContent = `${fmtBytes(s.cache.bytes)} · ${s.cache.files} файлов`;
-      el.statDb.textContent = `${fmtBytes(s.database.bytes)} · ${s.database.files} файлов`;
-      el.statAll.textContent = `${fmtBytes(s.total_bytes)} · ${s.total_files} файлов`;
+      el.dataMeta.textContent = t("page.config.stats.meta", {
+        dir: s.data_dir,
+        size: fmtBytes(s.total_bytes),
+        files: tp("page.config.files", s.total_files),
+      });
+      el.statCache.textContent = t("page.config.stats.line", {
+        size: fmtBytes(s.cache.bytes),
+        files: tp("page.config.files", s.cache.files),
+      });
+      el.statDb.textContent = t("page.config.stats.line", {
+        size: fmtBytes(s.database.bytes),
+        files: tp("page.config.files", s.database.files),
+      });
+      el.statAll.textContent = t("page.config.stats.line", {
+        size: fmtBytes(s.total_bytes),
+        files: tp("page.config.files", s.total_files),
+      });
     } catch (err) {
       if (destroyed) return;
-      el.dataMeta.textContent = `Ошибка чтения data/: ${err}`;
+      el.dataMeta.textContent = t("page.config.err.read_stats", { err });
     }
   }
 
@@ -348,7 +370,9 @@ export function mount(root) {
     const info = SCOPE_DESCRIPTIONS[pendingScope];
     if (!info) return;
     el.modal1.close();
-    el.confirm2Title.textContent = `${info.title} — шаг 2 из 2`;
+    el.confirm2Title.textContent = t("page.config.confirm.step2", {
+      title: info.title,
+    });
     el.confirm2Text.textContent = info.step2;
     el.modal2.showModal();
   });
@@ -366,7 +390,7 @@ export function mount(root) {
     setStatus(
       el.dataStatus,
       "busy",
-      "Останавливаю Lampac, очищаю данные и запускаю сервер...",
+      t("page.config.status.clearing"),
     );
 
     try {
@@ -375,13 +399,13 @@ export function mount(root) {
       store.homeFeed = null;
       invalidateWatchingList();
       invalidateViewedList();
-      appendLog(`[data] ${msg}`);
+      appendLog(t("page.config.log.data", { msg }));
       await Promise.all([refreshStatus(), loadDataStats()]);
       if (destroyed) return;
       setStatus(el.dataStatus, "ok", msg);
     } catch (err) {
       if (destroyed) return;
-      setStatus(el.dataStatus, "error", `Ошибка очистки: ${err}`);
+      setStatus(el.dataStatus, "error", t("page.config.err.clear_data", { err }));
       await refreshStatus();
     } finally {
       busy = false;

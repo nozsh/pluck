@@ -1,6 +1,7 @@
 // контроллер субтитров плеера: внешние WebVTT через fetch_subtitle_vtt, дорожки HLS/DASH,
 // выбор активного трека в панели ArtPlayer и собственный слой отрисовки реплик
 import { invoke } from "../../store.js";
+import { t } from "../../i18n.js";
 
 const SUB_CONTROL_NAME = "pluck-subtitles";
 
@@ -120,7 +121,9 @@ export function createSubtitlesController({
 
   // собирает доступные варианты: выкл, внешние WebVTT, HLS и DASH дорожки
   function collectOptions() {
-    const options = [{ key: "off", label: "Выкл" }];
+    const options = [
+      { key: "off", label: t("component.player.subtitles.off") },
+    ];
 
     loadedExternalTracks.forEach((item, i) => {
       options.push({ key: `ext:${i}`, label: item.label });
@@ -128,10 +131,13 @@ export function createSubtitlesController({
 
     const hls = getHls();
     if (hls && hls.subtitleTracks?.length) {
-      hls.subtitleTracks.forEach((t, i) => {
+      hls.subtitleTracks.forEach((track, i) => {
         options.push({
           key: `hls:${i}`,
-          label: t.name || t.lang || `HLS #${i + 1}`,
+          label:
+            track.name ||
+            track.lang ||
+            t("component.player.subtitles.hls_track", { index: i + 1 }),
         });
       });
     }
@@ -139,8 +145,12 @@ export function createSubtitlesController({
     const dash = getDash();
     if (dash && typeof dash.getTracksFor === "function") {
       const dashTracks = dash.getTracksFor("text") || [];
-      dashTracks.forEach((t, i) => {
-        const label = t.labels?.[0]?.text || t.lang || t.id || `DASH #${i + 1}`;
+      dashTracks.forEach((track, i) => {
+        const label =
+          track.labels?.[0]?.text ||
+          track.lang ||
+          track.id ||
+          t("component.player.subtitles.dash_track", { index: i + 1 });
         options.push({ key: `dash:${i}`, label });
       });
     }
@@ -219,7 +229,10 @@ export function createSubtitlesController({
       name: SUB_CONTROL_NAME,
       position: "right",
       index: 12,
-      html: validKey === "off" ? "SUB" : "SUB: ON",
+      html:
+        validKey === "off"
+          ? t("component.player.subtitles.label_sub")
+          : t("component.player.subtitles.label_sub_on"),
       selector: options.map((opt) => ({
         default: opt.key === validKey,
         html: opt.label,
@@ -227,7 +240,9 @@ export function createSubtitlesController({
       })),
       onSelect(item) {
         applySelection(item.key);
-        return item.key === "off" ? "SUB" : "SUB: ON";
+        return item.key === "off"
+          ? t("component.player.subtitles.label_sub")
+          : t("component.player.subtitles.label_sub_on");
       },
     });
   }

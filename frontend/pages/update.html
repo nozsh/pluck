@@ -1,12 +1,12 @@
 <!-- шаблон страницы обновлений: версии .NET/Lampac/Pluck, сервер и лог (update.js) -->
 <section data-page="update" class="update-page">
   <header class="update-page__bar bp-tabs bp-px-5 bp-py-2" data-section="page-header">
-    <h1 class="bp-m-0 bp-mono bp-upper" style="font-size: 0.95rem; letter-spacing: 0.08em">RUNTIME // Обновления</h1>
+    <h1 class="bp-m-0 bp-mono bp-upper" style="font-size: 0.95rem; letter-spacing: 0.08em" data-i18n="page.update.title"></h1>
     <!-- глобальные действия: check_updates и запуск/остановка Lampac -->
     <div class="bp-cluster bp-gap-2" data-role="global-actions">
-      <button id="btn-check" class="bp-btn bp-btn--sm bp-btn--primary" type="button">Проверить обновления</button>
-      <button id="btn-start" class="bp-btn bp-btn--sm" type="button">Запустить сервер</button>
-      <button id="btn-stop" class="bp-btn bp-btn--sm bp-btn--danger" type="button">Остановить сервер</button>
+      <button id="btn-check" class="bp-btn bp-btn--sm bp-btn--primary" type="button" data-i18n="page.update.check_updates"></button>
+      <button id="btn-start" class="bp-btn bp-btn--sm" type="button" data-i18n="page.update.start_server"></button>
+      <button id="btn-stop" class="bp-btn bp-btn--sm bp-btn--danger" type="button" data-i18n="page.update.stop_server"></button>
     </div>
   </header>
 
@@ -16,28 +16,28 @@
         <!-- карточка .NET 10: текущая и предыдущая версии, список установленных и откат -->
         <article class="bp-panel" data-component="dotnet">
           <header class="bp-panel-head">
-            <h2 class="bp-panel-title bp-m-0" style="font-size: 0.78rem">DOTNET // ASP.NET CORE 10</h2>
-            <span id="dotnet-badge" class="bp-badge" data-status="idle">Не проверенно</span>
+            <h2 class="bp-panel-title bp-m-0" style="font-size: 0.78rem" data-i18n="page.update.dotnet_title"></h2>
+            <span id="dotnet-badge" class="bp-badge" data-status="idle" data-i18n="page.update.badge.idle"></span>
           </header>
           <div class="bp-panel-body">
             <dl class="bp-m-0">
-              <dt>Текущая</dt>
-              <dd id="dotnet-current" class="bp-tabular">—</dd>
+              <dt data-i18n="page.update.label_current"></dt>
+              <dd id="dotnet-current" class="bp-tabular" data-i18n="common.dash"></dd>
 
-              <dt>Последняя</dt>
-              <dd id="dotnet-latest" class="bp-tabular">—</dd>
+              <dt data-i18n="page.update.label_latest"></dt>
+              <dd id="dotnet-latest" class="bp-tabular" data-i18n="common.dash"></dd>
 
-              <dt>Предыдущая</dt>
-              <dd id="dotnet-previous" class="bp-tabular">—</dd>
+              <dt data-i18n="page.update.label_previous"></dt>
+              <dd id="dotnet-previous" class="bp-tabular" data-i18n="common.dash"></dd>
 
-              <dt>Хранятся</dt>
-              <dd id="dotnet-installed" class="bp-tabular">0 / 3</dd>
+              <dt data-i18n="page.update.label_stored"></dt>
+              <dd id="dotnet-installed" class="bp-tabular" data-i18n="common.dash"></dd>
             </dl>
           </div>
           <footer class="bp-panel-foot" data-role="actions">
             <div class="bp-cluster bp-gap-2">
-              <button id="btn-dotnet-update" class="bp-btn bp-btn--sm bp-btn--primary" type="button">Обновить .NET</button>
-              <button id="btn-dotnet-downgrade" class="bp-btn bp-btn--sm" type="button" disabled>Откатиться</button>
+              <button id="btn-dotnet-update" class="bp-btn bp-btn--sm bp-btn--primary" type="button" data-i18n="page.update.btn_dotnet_update"></button>
+              <button id="btn-dotnet-downgrade" class="bp-btn bp-btn--sm" type="button" data-i18n="common.rollback" disabled></button>
             </div>
           </footer>
         </article>
@@ -45,28 +45,28 @@
         <!-- карточка Lampac: текущий тег, предыдущий и откат к нему -->
         <article class="bp-panel" data-component="lampac">
           <header class="bp-panel-head">
-            <h2 class="bp-panel-title bp-m-0" style="font-size: 0.78rem">LAMPAC // NEXTGEN CORE</h2>
-            <span id="lampac-badge" class="bp-badge" data-status="idle">Не проверенно</span>
+            <h2 class="bp-panel-title bp-m-0" style="font-size: 0.78rem" data-i18n="page.update.lampac_title"></h2>
+            <span id="lampac-badge" class="bp-badge" data-status="idle" data-i18n="page.update.badge.idle"></span>
           </header>
           <div class="bp-panel-body">
             <dl class="bp-m-0">
-              <dt>Текущая</dt>
-              <dd id="lampac-current" class="bp-tabular">—</dd>
+              <dt data-i18n="page.update.label_current"></dt>
+              <dd id="lampac-current" class="bp-tabular" data-i18n="common.dash"></dd>
 
-              <dt>Последняя</dt>
-              <dd id="lampac-latest" class="bp-tabular">—</dd>
+              <dt data-i18n="page.update.label_latest"></dt>
+              <dd id="lampac-latest" class="bp-tabular" data-i18n="common.dash"></dd>
 
-              <dt>Предыдущая</dt>
-              <dd id="lampac-previous" class="bp-tabular">—</dd>
+              <dt data-i18n="page.update.label_previous"></dt>
+              <dd id="lampac-previous" class="bp-tabular" data-i18n="common.dash"></dd>
 
-              <dt>Хранятся</dt>
-              <dd id="lampac-installed" class="bp-tabular">0 / 3</dd>
+              <dt data-i18n="page.update.label_stored"></dt>
+              <dd id="lampac-installed" class="bp-tabular" data-i18n="common.dash"></dd>
             </dl>
           </div>
           <footer class="bp-panel-foot" data-role="actions">
             <div class="bp-cluster bp-gap-2">
-              <button id="btn-lampac-update" class="bp-btn bp-btn--sm bp-btn--primary" type="button">Обновить Lampac</button>
-              <button id="btn-lampac-downgrade" class="bp-btn bp-btn--sm" type="button" disabled>Откатиться</button>
+              <button id="btn-lampac-update" class="bp-btn bp-btn--sm bp-btn--primary" type="button" data-i18n="page.update.btn_lampac_update"></button>
+              <button id="btn-lampac-downgrade" class="bp-btn bp-btn--sm" type="button" data-i18n="common.rollback" disabled></button>
             </div>
           </footer>
         </article>
@@ -75,8 +75,8 @@
       <!-- общий поток логов: буфер get_server_logs плюс события lampac-log и runtime-progress -->
       <section class="bp-panel" data-section="console">
         <header class="bp-panel-head">
-          <span class="bp-panel-title">OUTPUT // STREAM</span>
-          <button id="btn-clear-log" class="bp-btn bp-btn--sm bp-btn--ghost" type="button">Очистить</button>
+          <span class="bp-panel-title" data-i18n="page.update.console_title"></span>
+          <button id="btn-clear-log" class="bp-btn bp-btn--sm bp-btn--ghost" type="button" data-i18n="common.clear"></button>
         </header>
 
         <div class="bp-panel-body bp-panel-body--flush">
@@ -92,21 +92,21 @@
       <!-- карточка самообновления Pluck из GitHub Releases (update_app) -->
       <article class="bp-panel" data-component="app">
         <header class="bp-panel-head">
-          <h2 class="bp-panel-title bp-m-0" style="font-size: 0.78rem">PLUCK // APPLICATION</h2>
-          <span id="app-badge" class="bp-badge" data-status="idle">Не проверенно</span>
+          <h2 class="bp-panel-title bp-m-0" style="font-size: 0.78rem" data-i18n="page.update.app_title"></h2>
+          <span id="app-badge" class="bp-badge" data-status="idle" data-i18n="page.update.badge.idle"></span>
         </header>
         <div class="bp-panel-body">
           <dl class="bp-m-0">
-            <dt>Текущая</dt>
-            <dd id="app-current" class="bp-tabular">—</dd>
+            <dt data-i18n="page.update.label_current"></dt>
+            <dd id="app-current" class="bp-tabular" data-i18n="common.dash"></dd>
 
-            <dt>Последняя</dt>
-            <dd id="app-latest" class="bp-tabular">—</dd>
+            <dt data-i18n="page.update.label_latest"></dt>
+            <dd id="app-latest" class="bp-tabular" data-i18n="common.dash"></dd>
           </dl>
         </div>
         <footer class="bp-panel-foot" data-role="actions">
           <div class="bp-cluster bp-gap-2">
-            <button id="btn-app-update" class="bp-btn bp-btn--sm bp-btn--primary" type="button">Обновить Pluck</button>
+            <button id="btn-app-update" class="bp-btn bp-btn--sm bp-btn--primary" type="button" data-i18n="page.update.btn_app_update"></button>
           </div>
         </footer>
       </article>

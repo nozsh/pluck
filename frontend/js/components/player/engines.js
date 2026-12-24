@@ -1,5 +1,6 @@
 // адаптер потокового движка плеера: выбирает MPEG-DASH, HLS или нативный <video> внутри ArtPlayer,
 // управляет меню качеств в панели плеера и вычисляет цель для передачи потока в VLC
+import { t } from "../../i18n.js";
 
 const QUALITY_CONTROL_NAME = "pluck-quality";
 
@@ -177,7 +178,14 @@ export function createStreamEngine({
       return;
     }
 
-    const items = [{ id: "idx:-1", label: "AUTO", idx: -1, height: 0 }];
+    const items = [
+      {
+        id: "idx:-1",
+        label: t("component.player.engines.label_auto"),
+        idx: -1,
+        height: 0,
+      },
+    ];
 
     const sorted = hls.levels
       .map((lvl, idx) => ({
@@ -203,7 +211,11 @@ export function createStreamEngine({
           ? { mode: "auto" }
           : { mode: "fixed", idx: item.idx, height: item.height || 0 },
       );
-      onFootMeta(item.idx === -1 ? "AUTO" : item.label);
+      onFootMeta(
+        item.idx === -1
+          ? t("component.player.engines.label_auto")
+          : item.label,
+      );
     });
   }
 
@@ -216,7 +228,7 @@ export function createStreamEngine({
       dash.updateSettings({
         streaming: { abr: { autoSwitchBitrate: { video: true } } },
       });
-      onFootMeta("AUTO");
+      onFootMeta(t("component.player.engines.label_auto"));
       return;
     }
 
@@ -274,7 +286,14 @@ export function createStreamEngine({
       }
     }
 
-    const items = [{ id: "auto", label: "AUTO", key: "auto", rep: null }];
+    const items = [
+      {
+        id: "auto",
+        label: t("component.player.engines.label_auto"),
+        key: "auto",
+        rep: null,
+      },
+    ];
     for (const rep of byHeight.values()) {
       items.push({
         id: rep.key,
@@ -351,7 +370,7 @@ export function createStreamEngine({
     if (status && status >= 400) {
       art.loading.show = false;
       onFatalError(
-        `Источник вернул HTTP ${status}. Попробуй другой источник.`,
+        t("component.player.engines.err_http_status", { status }),
         {
           suggestVlc: false,
         },
@@ -361,7 +380,9 @@ export function createStreamEngine({
     if (contentType && contentType.toLowerCase().includes("text/html")) {
       art.loading.show = false;
       onFatalError(
-        `Источник вернул HTML вместо видео (${contentType}). Попробуй другой источник.`,
+        t("component.player.engines.err_html_response", {
+          content_type: contentType,
+        }),
         { suggestVlc: false },
       );
       return;
@@ -386,7 +407,7 @@ export function createStreamEngine({
     if (useDash && !DashLib) {
       art.loading.show = false;
       onFatalError(
-        "Не загружен frontend/js/vendor/dash.all.min.js — MPEG-DASH поток не может воспроизвестись.",
+        t("component.player.engines.err_dash_missing"),
         { suggestVlc: false },
       );
       return;
@@ -395,7 +416,7 @@ export function createStreamEngine({
     if (useHls && !HlsLib) {
       art.loading.show = false;
       onFatalError(
-        "Не загружен frontend/js/vendor/hls.min.js — HLS-поток не может воспроизвестись.",
+        t("component.player.engines.err_hls_missing"),
         { suggestVlc: false },
       );
       return;
@@ -485,7 +506,7 @@ export function createStreamEngine({
         const errMsg =
           (typeof rawErr === "string" ? rawErr : rawErr?.message) ||
           ev?.event?.message ||
-          "ошибка потока";
+          t("component.player.engines.err_stream_fallback");
         const isFatal =
           rawErr === "download" ||
           rawErr === "manifestError" ||
@@ -501,9 +522,12 @@ export function createStreamEngine({
         cleanupInitListener?.();
         cleanupInitListener = null;
         art.loading.show = false;
-        onFatalError(`Ошибка DASH (${errMsg}). Попробуй другой источник.`, {
-          suggestVlc: false,
-        });
+        onFatalError(
+          t("component.player.engines.err_dash", { err: errMsg }),
+          {
+            suggestVlc: false,
+          },
+        );
       });
 
       waitLoadedMetadata();
@@ -551,9 +575,13 @@ export function createStreamEngine({
           if (!hasExplicitQualities) {
             if (chosenIdx >= 0) {
               const lvl = data.levels[chosenIdx];
-              onFootMeta(lvl.height ? `${lvl.height}p` : "MAX");
+              onFootMeta(
+                lvl.height
+                  ? `${lvl.height}p`
+                  : t("component.player.engines.label_max"),
+              );
             } else {
-              onFootMeta("AUTO");
+              onFootMeta(t("component.player.engines.label_auto"));
             }
           }
           renderHlsLevels(hls, onRememberQuality);
@@ -582,8 +610,18 @@ export function createStreamEngine({
         cleanupInitListener?.();
         cleanupInitListener = null;
         art.loading.show = false;
-        const code = data.response?.code ? ` HTTP ${data.response.code}` : "";
-        onFatalError(`Ошибка HLS${code} (${data.type}: ${data.details})`, {
+        const httpStatus = data.response?.code;
+        const errText = httpStatus
+          ? t("component.player.engines.err_hls_http", {
+              status: httpStatus,
+              type: data.type,
+              details: data.details,
+            })
+          : t("component.player.engines.err_hls", {
+              type: data.type,
+              details: data.details,
+            });
+        onFatalError(errText, {
           suggestVlc: true,
         });
       });

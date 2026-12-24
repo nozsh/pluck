@@ -1,4 +1,5 @@
 // общие форматирующие и вспомогательные функции для времени, длительности, ключей эпизодов и запросов источников
+import { t } from "../i18n.js";
 
 // форматирует секунды в часы:минуты:секунды или минуты:секунды
 export function fmtClock(sec) {
@@ -14,22 +15,38 @@ export function fmtClock(sec) {
 export function fmtDuration(d) {
   const parts = [];
   if (d.media_type === "tv") {
-    if (d.seasons) parts.push(`${d.seasons} сез.`);
-    if (d.episodes) parts.push(`${d.episodes} эп.`);
-    if (d.runtime) parts.push(`~${d.runtime} мин`);
+    if (d.seasons) {
+      parts.push(t("util.media.seasons_short", { count: d.seasons }));
+    }
+    if (d.episodes) {
+      parts.push(t("util.media.episodes_short", { count: d.episodes }));
+    }
+    if (d.runtime) {
+      parts.push(t("util.media.minutes_approx", { count: d.runtime }));
+    }
   } else if (d.runtime) {
     const h = Math.floor(d.runtime / 60);
     const m = d.runtime % 60;
-    parts.push(h > 0 ? `${h}ч ${m}м (${d.runtime} мин)` : `${m} мин`);
+    parts.push(
+      h > 0
+        ? t("util.media.duration_hm", {
+            hours: h,
+            minutes: m,
+            total: d.runtime,
+          })
+        : t("util.media.minutes_short", { count: m }),
+    );
   }
-  return parts.length ? parts.join(" · ") : "—";
+  return parts.length ? parts.join(" · ") : t("common.dash");
 }
 
 // форматирует год и рейтинг в суффикс "(год) [рейтинг]", отсутствующие значения заменяет на тире
 export function formatYearRating(year, rating) {
-  const y = year || "—";
+  const y = year || t("common.dash");
   const r =
-    typeof rating === "number" && rating > 0 ? rating.toFixed(2) : "—";
+    typeof rating === "number" && rating > 0
+      ? rating.toFixed(2)
+      : t("common.dash");
   return `(${y}) [${r}]`;
 }
 
@@ -63,7 +80,7 @@ export function formatSlotSummary(mediaType, slot) {
   const parts = [];
   if (mediaType === "tv" && slot.season != null && slot.episode != null) {
     const tag = `S${String(slot.season).padStart(2, "0")}E${String(slot.episode).padStart(2, "0")}`;
-    parts.push(slot.time <= 0 ? `Далее ${tag}` : tag);
+    parts.push(slot.time <= 0 ? t("util.media.next_episode", { tag }) : tag);
   }
   if (slot.time > 0) {
     parts.push(

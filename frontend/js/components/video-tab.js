@@ -1,6 +1,7 @@
 // вкладка VIDEO страницы тайтла: запрашивает источники через get_video_sources, фильтрует их
 // по сезону, серии и озвучке и подсвечивает активный и предыдущий слоты из get_title_sync
 import { store, invoke } from "../store.js";
+import { t } from "../i18n.js";
 import {
   episodeKey,
   formatSlotSummary,
@@ -115,7 +116,10 @@ export function createVideoTab({
           match.toLowerCase() !== watching.active.voice.toLowerCase()
         ) {
           syncWarnings.push(
-            `Озвучка «${watching.active.voice}» недоступна — выбрана «${match}»`,
+            t("component.video_tab.voice_unavailable_switched", {
+              saved: watching.active.voice,
+              selected: match,
+            }),
           );
         }
         return match;
@@ -124,7 +128,9 @@ export function createVideoTab({
 
     if (watching.active?.voice) {
       syncWarnings.push(
-        `Сохраненная озвучка «${watching.active.voice}» недоступна для этого эпизода`,
+        t("component.video_tab.voice_unavailable_saved", {
+          saved: watching.active.voice,
+        }),
       );
     }
     return availableVoices[0] ?? null;
@@ -177,8 +183,15 @@ export function createVideoTab({
           selectedEpisode = savedSlot.episode;
         } else {
           const maxEp = videoFeed.episodes[videoFeed.episodes.length - 1];
+          const savedSeason = String(savedSlot.season).padStart(2, "0");
+          const savedEpisode = String(savedSlot.episode).padStart(2, "0");
+          const maxEpisode = String(maxEp).padStart(2, "0");
           syncWarnings.push(
-            `Остановились на S${String(savedSlot.season).padStart(2, "0")}E${String(savedSlot.episode).padStart(2, "0")}, но сейчас доступно до E${String(maxEp).padStart(2, "0")}`,
+            t("component.video_tab.stopped_at_but_available", {
+              season: savedSeason,
+              episode: savedEpisode,
+              max_episode: maxEpisode,
+            }),
           );
           selectedEpisode = maxEp;
         }
@@ -336,7 +349,11 @@ export function createVideoTab({
 
   // обновляет счетчики проверенных балансеров, озвучек и источников
   function updateMeta(feed) {
-    el.videoMeta.textContent = `BALANCERS: ${feed.balancers_checked} · VOICES: ${feed.voices.length} · SOURCES: ${feed.sources.length}`;
+    el.videoMeta.textContent = t("component.video_tab.meta", {
+      balancers: feed.balancers_checked,
+      voices: feed.voices.length,
+      sources: feed.sources.length,
+    });
   }
 
   // запрашивает get_video_sources с учетом сезона и перерисовывает фильтры;
@@ -345,7 +362,11 @@ export function createVideoTab({
     const details = getDetails();
     if (!details || videoLoading) return;
     if (store.status?.server_phase !== "running") {
-      setStatus(el.videoStatus, "stopped", "Сервер Lampac не запущен.");
+      setStatus(
+        el.videoStatus,
+        "stopped",
+        t("component.video_tab.server_not_running"),
+      );
       return;
     }
 
@@ -354,7 +375,7 @@ export function createVideoTab({
     el.btnVideoRefresh.disabled = true;
     el.voicesWrap.hidden = true;
     el.sourcesWrap.hidden = true;
-    setStatus(el.videoStatus, "busy", "Опрос источников...");
+    setStatus(el.videoStatus, "busy", t("component.video_tab.polling_sources"));
 
     try {
       const feed = await invoke("get_video_sources", {
@@ -370,7 +391,9 @@ export function createVideoTab({
         setStatus(
           el.videoStatus,
           "error",
-          `Источники не найдены (проверено балансеров: ${feed.balancers_checked}).`,
+          t("component.video_tab.no_sources_found", {
+            count: feed.balancers_checked,
+          }),
         );
         renderSyncBar();
         return;
@@ -383,7 +406,11 @@ export function createVideoTab({
       renderSyncBar();
     } catch (err) {
       if (isDestroyed()) return;
-      setStatus(el.videoStatus, "error", `Ошибка загрузки видео: ${err}`);
+      setStatus(
+        el.videoStatus,
+        "error",
+        t("component.video_tab.err_load_video", { err }),
+      );
     } finally {
       videoLoading = false;
       if (!isDestroyed()) el.btnVideoRefresh.disabled = false;

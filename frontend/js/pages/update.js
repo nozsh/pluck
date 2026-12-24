@@ -10,6 +10,7 @@ import {
   refreshStatus,
   runCheckUpdates,
 } from "../store.js";
+import { t, tp } from "../i18n.js";
 
 // ширина ascii-прогрессбара и кадры спиннера для консоли
 const BAR_WIDTH = 28;
@@ -17,10 +18,10 @@ const SPINNER = ["|", "/", "-", "\\"];
 
 // переводит байты в B/KB/MB для строки загрузки
 function fmtBytes(bytes) {
-  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024) return t("page.update.units.b", { value: bytes });
   const kb = bytes / 1024;
-  if (kb < 1024) return `${kb.toFixed(1)} KB`;
-  return `${(kb / 1024).toFixed(1)} MB`;
+  if (kb < 1024) return t("page.update.units.kb", { value: kb.toFixed(1) });
+  return t("page.update.units.mb", { value: (kb / 1024).toFixed(1) });
 }
 
 // рисует ascii-прогресс из символов "=" и "."
@@ -34,8 +35,11 @@ function renderBar(ratio) {
 
 // форматирует список установленных версий и лимит хранения
 function fmtStored(list, max) {
-  if (!list || list.length === 0) return `0 / ${max}`;
-  return `${list.length} / ${max} (${list.join(", ")})`;
+  const count = list ? list.length : 0;
+  return tp("page.update.stored", count, {
+    max,
+    list: count ? list.join(", ") : "",
+  });
 }
 
 // обновляет статусный бейдж элемента
@@ -47,17 +51,17 @@ function setBadge(node, status, text) {
 // отражает результат check_updates на бейдже и строке последней версии
 function applyCheckResult(badgeEl, latestEl, info) {
   if (info.error) {
-    latestEl.textContent = "error";
-    setBadge(badgeEl, "error", "ПРОВЕРКА НЕ УДАЛАСЬ");
+    latestEl.textContent = t("common.error");
+    setBadge(badgeEl, "error", t("page.update.badge.error"));
     return;
   }
-  latestEl.textContent = info.latest ?? "—";
+  latestEl.textContent = info.latest ?? t("common.dash");
   if (!info.current) {
-    setBadge(badgeEl, "missing", "НЕ УСТАНОВЛЕН");
+    setBadge(badgeEl, "missing", t("page.update.badge.missing"));
   } else if (info.has_update) {
-    setBadge(badgeEl, "outdated", "ДОСТУПНО ОБНОВЛЕНИЕ");
+    setBadge(badgeEl, "outdated", t("page.update.badge.outdated"));
   } else {
-    setBadge(badgeEl, "ok", "АКТУАЛЬНО");
+    setBadge(badgeEl, "ok", t("page.update.badge.ok"));
   }
 }
 
@@ -101,23 +105,25 @@ export function mount(root) {
     el.btnStart.disabled = phase !== "stopped";
     el.btnStop.disabled = phase === "stopped";
 
-    el.dotnetCurrent.textContent = s.dotnet.current ?? "нет";
-    el.dotnetPrevious.textContent = s.dotnet.previous ?? "нет";
+    const none = t("common.none");
+
+    el.dotnetCurrent.textContent = s.dotnet.current ?? none;
+    el.dotnetPrevious.textContent = s.dotnet.previous ?? none;
     el.dotnetInstalled.textContent = fmtStored(
       s.dotnet.installed,
       s.max_versions,
     );
     el.btnDotnetDowngrade.disabled = !s.dotnet.previous;
 
-    el.lampacCurrent.textContent = s.lampac.current ?? "нет";
-    el.lampacPrevious.textContent = s.lampac.previous ?? "нет";
+    el.lampacCurrent.textContent = s.lampac.current ?? none;
+    el.lampacPrevious.textContent = s.lampac.previous ?? none;
     el.lampacInstalled.textContent = fmtStored(
       s.lampac.installed,
       s.max_versions,
     );
     el.btnLampacDowngrade.disabled = !s.lampac.previous;
 
-    el.appCurrent.textContent = s.app_version ?? "—";
+    el.appCurrent.textContent = s.app_version ?? t("common.dash");
   }
 
   // применяет отчет check_updates к карточкам .NET, Lampac и Pluck
@@ -145,22 +151,49 @@ export function mount(root) {
     el.ttyProgress.hidden = false;
 
     if (ev.stage === "checking") {
-      el.ttyProgress.textContent = `${label} [${SPINNER[spinnerFrame]}] resolving latest release...`;
+      el.ttyProgress.textContent = t("page.update.progress.checking", {
+        label,
+        spinner: SPINNER[spinnerFrame],
+      });
     } else if (ev.stage === "downloading") {
-      const speed = `${fmtBytes(ev.speed_bps)}/s`.padStart(10);
+      const speed = t("page.update.units.speed", {
+        value: fmtBytes(ev.speed_bps),
+      }).padStart(10);
       if (ev.total && ev.total > 0) {
         const ratio = ev.downloaded / ev.total;
         const pct = `${(ratio * 100).toFixed(1)}%`.padStart(6);
-        const bar = renderBar(ratio);
-        const size = `${fmtBytes(ev.downloaded)} / ${fmtBytes(ev.total)}`;
-        el.ttyProgress.textContent = `${label} [${bar}] ${pct}  ${size}  ${speed}`;
+        el.ttyProgress.textContent = t(
+          "page.update.progress.downloading_known",
+          {
+            label,
+            bar: renderBar(ratio),
+            pct,
+            downloaded: fmtBytes(ev.downloaded),
+            total: fmtBytes(ev.total),
+            speed,
+          },
+        );
       } else {
-        el.ttyProgress.textContent = `${label} [${SPINNER[spinnerFrame]}] ${fmtBytes(ev.downloaded)}  ${speed}`;
+        el.ttyProgress.textContent = t(
+          "page.update.progress.downloading_unknown",
+          {
+            label,
+            spinner: SPINNER[spinnerFrame],
+            downloaded: fmtBytes(ev.downloaded),
+            speed,
+          },
+        );
       }
     } else if (ev.stage === "extracting") {
-      el.ttyProgress.textContent = `${label} [${"=".repeat(BAR_WIDTH)}] 100.0%  extracting archive...`;
+      el.ttyProgress.textContent = t("page.update.progress.extracting", {
+        label,
+        bar: "=".repeat(BAR_WIDTH),
+      });
     } else if (ev.stage === "installing") {
-      el.ttyProgress.textContent = `${label} [${"=".repeat(BAR_WIDTH)}] 100.0%  installing & restarting...`;
+      el.ttyProgress.textContent = t("page.update.progress.installing", {
+        label,
+        bar: "=".repeat(BAR_WIDTH),
+      });
     }
 
     el.console.scrollTop = el.console.scrollHeight;
@@ -178,9 +211,10 @@ export function mount(root) {
     subscribe("status", renderStatus),
     subscribe("check", renderCheck),
     subscribe("checking", () => {
-      setBadge(el.dotnetBadge, "busy", "ПРОВЕРКА...");
-      setBadge(el.lampacBadge, "busy", "ПРОВЕРКА...");
-      setBadge(el.appBadge, "busy", "ПРОВЕРКА...");
+      const label = t("page.update.badge.checking");
+      setBadge(el.dotnetBadge, "busy", label);
+      setBadge(el.lampacBadge, "busy", label);
+      setBadge(el.appBadge, "busy", label);
     }),
     subscribe("progress", renderProgress),
     subscribe("log", (entry) => {
@@ -193,44 +227,52 @@ export function mount(root) {
   ];
 
   // выполняет Tauri-команду обновления, пишет результат в лог и обновляет статус после завершения
-  async function runAction(tag, cmd, startMsg) {
-    appendLog(`[${tag}] ${startMsg}`);
+  async function runAction(tag, cmd, startMsgKey) {
+    appendLog(`[${tag}] ${t(startMsgKey)}`);
     try {
       appendLog(`[${tag}] ${await invoke(cmd)}`);
     } catch (err) {
       clearProgress();
-      appendLog(`[${tag}] ERROR: ${err}`);
+      appendLog(t("page.update.log.action_error", { tag, err }));
     }
     await refreshStatus();
   }
 
   el.btnCheck.addEventListener("click", () => runCheckUpdates());
   el.btnDotnetUpdate.addEventListener("click", () =>
-    runAction("dotnet", "update_dotnet", "starting update..."),
+    runAction("dotnet", "update_dotnet", "page.update.log.starting_update"),
   );
   el.btnDotnetDowngrade.addEventListener("click", () =>
-    runAction("dotnet", "downgrade_dotnet", "starting downgrade..."),
+    runAction(
+      "dotnet",
+      "downgrade_dotnet",
+      "page.update.log.starting_downgrade",
+    ),
   );
   el.btnLampacUpdate.addEventListener("click", () =>
-    runAction("lampac", "update_lampac", "starting update..."),
+    runAction("lampac", "update_lampac", "page.update.log.starting_update"),
   );
   el.btnLampacDowngrade.addEventListener("click", () =>
-    runAction("lampac", "downgrade_lampac", "starting downgrade..."),
+    runAction(
+      "lampac",
+      "downgrade_lampac",
+      "page.update.log.starting_downgrade",
+    ),
   );
   // блокируем кнопку на время самообновления, чтобы не запустить процесс дважды
   el.btnAppUpdate.addEventListener("click", async () => {
     el.btnAppUpdate.disabled = true;
     try {
-      await runAction("pluck", "update_app", "starting update...");
+      await runAction("pluck", "update_app", "page.update.log.starting_update");
     } finally {
       el.btnAppUpdate.disabled = false;
     }
   });
   el.btnStart.addEventListener("click", () =>
-    runAction("server", "start_lampac", "starting..."),
+    runAction("server", "start_lampac", "page.update.log.server_starting"),
   );
   el.btnStop.addEventListener("click", () =>
-    runAction("server", "stop_lampac", "stopping..."),
+    runAction("server", "stop_lampac", "page.update.log.server_stopping"),
   );
   el.btnClearLog.addEventListener("click", () => clearLogs());
 

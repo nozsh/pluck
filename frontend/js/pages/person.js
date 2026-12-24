@@ -1,6 +1,7 @@
 // страница персоны: загружает данные через get_person_details, показывает биографию
 // и фильмографию (cast/crew) с фильтрацией по типу и сортировкой
 import { store, subscribe, invoke } from "../store.js";
+import { t } from "../i18n.js";
 import {
   createPhotoPlaceholder,
   decoratePhotoPlaceholder,
@@ -25,7 +26,7 @@ function calcAge(birthStr, deathStr = null) {
 
 // переводит ISO-дату YYYY-MM-DD в формат ДД.ММ.ГГГГ
 function fmtDateRu(iso) {
-  if (!iso || iso.length < 10) return iso || "—";
+  if (!iso || iso.length < 10) return iso || t("common.dash");
   const [y, m, d] = iso.slice(0, 10).split("-");
   return `${d}.${m}.${y}`;
 }
@@ -61,7 +62,12 @@ function createCreditCard(item) {
     img.loading = "lazy";
     posterWrap.appendChild(img);
   } else {
-    posterWrap.appendChild(createPhotoPlaceholder("media-card__placeholder", "NO COVER"));
+    posterWrap.appendChild(
+      createPhotoPlaceholder(
+        "media-card__placeholder",
+        t("component.placeholder.no_cover"),
+      ),
+    );
   }
   article.appendChild(posterWrap);
 
@@ -131,7 +137,7 @@ export function mount(root, params = {}) {
   let mediaFilter = "all";
   let sortMode = "popularity";
 
-  el.metaId.textContent = `PERSON // TMDB:${id ?? "?"}`;
+  el.metaId.textContent = `PERSON // TMDB:${id ?? t("common.unknown")}`;
   decoratePhotoPlaceholder(el.photoPlaceholder);
 
   function setStatus(state, text) {
@@ -235,7 +241,7 @@ export function mount(root, params = {}) {
       el.aka.hidden = true;
     }
 
-    el.dept.textContent = p.known_for_department ?? "—";
+    el.dept.textContent = p.known_for_department ?? t("common.dash");
 
     const age = calcAge(p.birthday, p.deathday);
     if (p.birthday) {
@@ -244,7 +250,7 @@ export function mount(root, params = {}) {
           ? `${fmtDateRu(p.birthday)} (${age})`
           : fmtDateRu(p.birthday);
     } else {
-      el.birthday.textContent = "—";
+      el.birthday.textContent = t("common.dash");
     }
 
     if (p.deathday) {
@@ -259,15 +265,23 @@ export function mount(root, params = {}) {
       el.deathday.hidden = true;
     }
 
-    el.birthplace.textContent = p.place_of_birth ?? "—";
+    el.birthplace.textContent = p.place_of_birth ?? t("common.dash");
     el.creditsCount.textContent =
       p.crew.length > 0
-        ? `Актер: ${p.cast.length} · Съемочная группа: ${p.crew.length}`
+        ? t("page.person.credits.summary", {
+            cast: p.cast.length,
+            crew: p.crew.length,
+          })
         : `${p.cast.length}`;
-    el.bio.textContent = p.biography || "Биография отсутствует.";
+    el.bio.textContent =
+      p.biography || t("page.person.no_biography");
 
-    el.tabCast.textContent = `Актер (${p.cast.length})`;
-    el.tabCrew.textContent = `Съемочная группа (${p.crew.length})`;
+    el.tabCast.textContent = t("page.person.tabs.cast_count", {
+      count: p.cast.length,
+    });
+    el.tabCrew.textContent = t("page.person.tabs.crew_count", {
+      count: p.crew.length,
+    });
     el.tabCrew.hidden = p.crew.length === 0;
 
     // если у персоны нет актерских ролей, а есть только съемочная группа, сразу открываем вкладку crew
@@ -283,12 +297,12 @@ export function mount(root, params = {}) {
   async function fetchPerson() {
     if (loading || person) return;
     if (!id) {
-      setStatus("error", "Некорректный ID персоны.");
+      setStatus("error", t("page.person.status.err_invalid_id"));
       return;
     }
 
     loading = true;
-    setStatus("busy", "Загрузка информации о персоне...");
+    setStatus("busy", t("page.person.status.loading"));
 
     try {
       const data = await invoke("get_person_details", { id });
@@ -298,7 +312,10 @@ export function mount(root, params = {}) {
       renderPerson(data);
     } catch (err) {
       if (destroyed) return;
-      setStatus("error", `Не удалось загрузить данные персоны: ${err}`);
+      setStatus(
+        "error",
+        t("page.person.status.err_load", { err }),
+      );
     } finally {
       loading = false;
     }
@@ -310,9 +327,9 @@ export function mount(root, params = {}) {
     if (s.server_phase === "running") {
       fetchPerson();
     } else if (s.server_phase === "starting") {
-      setStatus("busy", "Ожидание запуска Lampac...");
+      setStatus("busy", t("common.waiting_lampac"));
     } else {
-      setStatus("stopped", "Сервер Lampac остановлен.");
+      setStatus("stopped", t("common.server_stopped"));
     }
   }
 

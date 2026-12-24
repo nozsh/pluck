@@ -3,20 +3,16 @@
   <header class="title-page__bar bp-tabs bp-px-5" data-section="page-header">
     <!-- левая группа: возврат назад через router.js и вкладки информации/видео -->
     <div class="bp-cluster bp-gap-4">
-      <button id="btn-title-back" class="title-page__back bp-btn bp-btn--sm bp-btn--mono" type="button" data-nav="back">← Назад</button>
+      <button id="btn-title-back" class="title-page__back bp-btn bp-btn--sm bp-btn--mono" type="button" data-nav="back" data-i18n="common.back"></button>
 
       <nav class="title-tabs bp-tab-list" data-role="tabs" role="tablist">
-        <button id="tab-info" class="title-tabs__btn bp-tab bp-upper" type="button" role="tab" data-tab="info" aria-selected="true">
-          Информация
-        </button>
-        <button id="tab-video" class="title-tabs__btn bp-tab bp-upper" type="button" role="tab" data-tab="video" aria-selected="false">
-          Видео
-        </button>
+        <button id="tab-info" class="title-tabs__btn bp-tab bp-upper" type="button" role="tab" data-tab="info" aria-selected="true" data-i18n="page.title.tabs.info"></button>
+        <button id="tab-video" class="title-tabs__btn bp-tab bp-upper" type="button" role="tab" data-tab="video" aria-selected="false" data-i18n="page.title.tabs.video"></button>
       </nav>
     </div>
 
     <!-- справа: технический идентификатор тайтла TMDB/IMDB -->
-    <span id="title-meta-id" class="title-page__id bp-meta bp-tabular" data-role="meta">—</span>
+    <span id="title-meta-id" class="title-page__id bp-meta bp-tabular" data-role="meta" data-i18n="common.dash"></span>
   </header>
 
   <div id="title-status" class="title-page__status bp-callout" data-status="idle" hidden></div>
@@ -40,15 +36,15 @@
           <div class="title-hero__aside bp-shrink-0">
             <div id="title-poster-wrap" class="title-hero__poster bp-frame bp-frame--flush bp-frame--brackets bp-frame--grid bp-center">
               <img id="title-poster" class="title-hero__poster-img bp-img--cover" alt="" hidden />
-              <span id="title-poster-placeholder" class="title-hero__placeholder" hidden>NO COVER</span>
+              <span id="title-poster-placeholder" class="title-hero__placeholder" hidden data-i18n="component.placeholder.no_cover"></span>
             </div>
             <!-- кнопка под постером: добавить в "Потом" или убрать из "Потом"/"Смотрю" (renderTitleAction в title.js) -->
-            <button id="btn-title-later" class="bp-btn bp-btn--sm bp-btn--block bp-mt-3" type="button">+ Добавить</button>
+            <button id="btn-title-later" class="bp-btn bp-btn--sm bp-btn--block bp-mt-3" type="button" data-i18n="page.title.actions.add"></button>
             <!-- части коллекции фильма из get_media_collection (renderSeries в title.js) -->
             <div
               id="title-series"
               class="title-series bp-frame bp-frame--elevated bp-frame--double bp-labeled bp-mt-4"
-              data-label="Из серии"
+              data-i18n-label="page.title.series.label"
               hidden
             >
               <ol id="title-series-list" class="title-series__list bp-scroll-y bp-m-0"></ol>
@@ -64,29 +60,29 @@
             </div>
 
             <dl class="title-hero__specs bp-m-0">
-              <dt>Год</dt>
-              <dd id="title-year">—</dd>
+              <dt data-i18n="page.title.specs.year"></dt>
+              <dd id="title-year" data-i18n="common.dash"></dd>
 
-              <dt>Тип</dt>
-              <dd id="title-type">—</dd>
+              <dt data-i18n="page.title.specs.type"></dt>
+              <dd id="title-type" data-i18n="common.dash"></dd>
 
-              <dt>Рейтинг</dt>
-              <dd id="title-rating">—</dd>
+              <dt data-i18n="common.rating"></dt>
+              <dd id="title-rating" data-i18n="common.dash"></dd>
 
-              <dt>Время</dt>
-              <dd id="title-duration">—</dd>
+              <dt data-i18n="page.title.specs.runtime"></dt>
+              <dd id="title-duration" data-i18n="common.dash"></dd>
 
-              <dt>Статус</dt>
-              <dd id="title-release-status">—</dd>
+              <dt data-i18n="page.title.specs.status"></dt>
+              <dd id="title-release-status" data-i18n="common.dash"></dd>
 
-              <dt>Жанр</dt>
-              <dd id="title-genres">—</dd>
+              <dt data-i18n="page.title.specs.genre"></dt>
+              <dd id="title-genres" data-i18n="common.dash"></dd>
 
-              <dt>Страна</dt>
-              <dd id="title-countries">—</dd>
+              <dt data-i18n="page.title.specs.country"></dt>
+              <dd id="title-countries" data-i18n="common.dash"></dd>
 
-              <dt id="title-directors-label">Режиссер</dt>
-              <dd id="title-directors">—</dd>
+              <dt id="title-directors-label" data-i18n="page.title.specs.director"></dt>
+              <dd id="title-directors" data-i18n="common.dash"></dd>
             </dl>
 
             <p id="title-overview" class="title-hero__overview bp-m-0"></p>
@@ -96,7 +92,7 @@
 
       <!-- актеры: карточки ссылаются на страницу персоны -->
       <section id="title-cast-section" class="title-cast bp-col bp-gap-3" data-section="cast" hidden>
-        <h2 class="title-cast__title bp-meta bp-m-0">Актеры</h2>
+        <h2 class="title-cast__title bp-meta bp-m-0" data-i18n="page.title.cast_title"></h2>
         <div id="title-cast-list" class="cast-list grid" data-role="cast"></div>
       </section>
     </div>
@@ -104,8 +100,8 @@
     <!-- вкладка VIDEO: фильтры сезонов, серий, озвучек и список источников (video-tab.js) -->
     <div id="panel-video" class="title-panel bp-frame bp-p-4 bp-gap-4" data-panel="video" hidden>
       <header class="video-toolbar bp-cluster bp-align-stretch bp-gap-2">
-        <span id="video-meta" class="video-toolbar__meta bp-tag bp-tabular">—</span>
-        <button id="btn-video-refresh" class="bp-btn bp-btn--sm" type="button">Обновить источники</button>
+        <span id="video-meta" class="video-toolbar__meta bp-tag bp-tabular" data-i18n="common.dash"></span>
+        <button id="btn-video-refresh" class="bp-btn bp-btn--sm" type="button" data-i18n="page.title.video.refresh"></button>
       </header>
 
       <div id="video-status" class="video-status bp-callout bp-callout--info bp-muted" data-status="idle" hidden></div>
@@ -121,25 +117,25 @@
 
       <!-- для сериалов: выбор сезона и серии; просмотренные и начатые серии помечаются по timecodes -->
       <div id="video-seasons-wrap" class="video-filter-group bp-col bp-gap-2" hidden>
-        <span class="video-filter-group__label bp-meta">Сезоны</span>
+        <span class="video-filter-group__label bp-meta" data-i18n="page.title.video.seasons"></span>
         <div id="video-seasons" class="video-filter-bar bp-cluster bp-gap-1" data-role="seasons"></div>
       </div>
 
       <div id="video-episodes-wrap" class="video-filter-group bp-col bp-gap-2" hidden>
-        <span class="video-filter-group__label bp-meta">Эпизоды // Серии</span>
+        <span class="video-filter-group__label bp-meta" data-i18n="page.title.video.episodes"></span>
         <div id="video-episodes" class="video-filter-bar bp-cluster bp-gap-1" data-role="episodes"></div>
       </div>
 
       <!-- фильтр озвучек с восстановлением предпочитаемого варианта из синхронизации -->
       <div id="video-voices-wrap" class="video-filter-group bp-col bp-gap-2" hidden>
-        <span class="video-filter-group__label bp-meta">Озвучка</span>
+        <span class="video-filter-group__label bp-meta" data-i18n="page.title.video.voices"></span>
         <div id="video-voices" class="voice-filter bp-cluster bp-gap-2" data-role="voices"></div>
       </div>
 
       <!-- список источников из get_video_sources: балансер и качество, активный слот сверху -->
       <div id="video-sources-wrap" class="video-sources bp-col bp-gap-2" hidden>
         <div class="video-sources__head">
-          <span class="bp-meta">Источник // Качество</span>
+          <span class="bp-meta" data-i18n="page.title.video.sources"></span>
         </div>
         <div id="video-sources" class="video-sources__list bp-cluster bp-gap-2" data-role="sources"></div>
       </div>
@@ -150,7 +146,7 @@
   <dialog id="player-modal" class="bp-dialog--lg">
     <div class="bp-panel" style="border: 0">
       <div class="bp-panel-head bp-px-5">
-        <span id="player-title" class="bp-panel-title">PLAYER // VIDEO</span>
+        <span id="player-title" class="bp-panel-title" data-i18n="page.title.player.title"></span>
         <button type="button" class="bp-btn bp-btn--sm" commandfor="player-modal" command="close" data-close>✕</button>
       </div>
 
@@ -167,11 +163,11 @@
 
       <div class="bp-panel-foot bp-px-5">
         <div>
-          <button id="btn-player-open-vlc" type="button" class="bp-btn bp-btn--sm" hidden>VLC ↗</button>
+          <button id="btn-player-open-vlc" type="button" class="bp-btn bp-btn--sm" hidden data-i18n="page.title.player.vlc"></button>
           <button id="btn-player-jump-saved" type="button" class="bp-btn bp-btn--sm" hidden>↩ 00:00</button>
-          <button id="btn-player-next-ep" type="button" class="bp-btn bp-btn--sm" title="Следующая серия (Shift+N)" hidden>След.</button>
+          <button id="btn-player-next-ep" type="button" class="bp-btn bp-btn--sm" data-i18n-title="page.title.player.next_title" data-i18n="page.title.player.next" hidden></button>
         </div>
-        <span id="player-foot-meta" class="bp-muted">ESC для выхода</span>
+        <span id="player-foot-meta" class="bp-muted" data-i18n="page.title.player.esc_exit"></span>
       </div>
     </div>
   </dialog>

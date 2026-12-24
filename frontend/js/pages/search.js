@@ -1,6 +1,7 @@
 // страница поиска TMDB через search_tmdb: поддерживает тайтлы и людей (префикс u:),
 // фильтр по типу media_type и постраничную догрузку результатов
 import { store, subscribe, invoke } from "../store.js";
+import { t } from "../i18n.js";
 import { createPhotoPlaceholder } from "../components/photo-placeholder.js";
 
 // карточка фильма или сериала с переходом на страницу тайтла
@@ -34,7 +35,12 @@ function createTitleCard(item) {
     img.loading = "lazy";
     posterWrap.appendChild(img);
   } else {
-    posterWrap.appendChild(createPhotoPlaceholder("media-card__placeholder", "NO COVER"));
+    posterWrap.appendChild(
+      createPhotoPlaceholder(
+        "media-card__placeholder",
+        t("component.placeholder.no_cover"),
+      ),
+    );
   }
   article.appendChild(posterWrap);
 
@@ -173,7 +179,7 @@ export function mount(root, params = {}) {
     if (visible.length === 0) {
       el.results.replaceChildren();
       if (loadedOnce) {
-        setStatus("idle", "Ничего не найдено.");
+        setStatus("idle", t("page.search.empty"));
       }
     } else {
       setStatus("ok", "");
@@ -202,16 +208,16 @@ export function mount(root, params = {}) {
   async function runSearch(page = 1) {
     if (loading) return;
     if (!rawQuery) {
-      el.heading.textContent = "ПОИСК";
-      el.meta.textContent = "Введи запрос в строку поиска (или u: имя актера)";
-      setStatus("idle", "Пустой поисковый запрос.");
+      el.heading.textContent = t("page.search.heading_upper");
+      el.meta.textContent = t("page.search.prompt");
+      setStatus("idle", t("page.search.empty_query"));
       return;
     }
 
     loading = true;
     el.btnMore.disabled = true;
     if (page === 1) {
-      setStatus("busy", `Поиск «${rawQuery}»...`);
+      setStatus("busy", t("page.search.searching", { query: rawQuery }));
     }
 
     try {
@@ -237,13 +243,23 @@ export function mount(root, params = {}) {
         }
       }
 
-      const modeLabel = res.mode === "person" ? "ЛЮДИ" : "ТАЙТЛЫ";
-      el.heading.textContent = `ПОИСК // ${modeLabel}: ${res.query}`;
-      el.meta.textContent = `НАЙДЕНО: ${totalResults} · СТРАНИЦ ${currentPage}/${totalPages}`;
+      const modeLabel =
+        res.mode === "person"
+          ? t("page.search.mode_person")
+          : t("page.search.mode_titles");
+      el.heading.textContent = t("page.search.heading_result", {
+        mode: modeLabel,
+        query: res.query,
+      });
+      el.meta.textContent = t("page.search.meta", {
+        total: totalResults,
+        page: currentPage,
+        pages: totalPages,
+      });
       renderResults();
     } catch (err) {
       if (destroyed) return;
-      setStatus("error", `Ошибка поиска: ${err}`);
+      setStatus("error", t("page.search.err_search", { err }));
     } finally {
       loading = false;
       if (!destroyed) el.btnMore.disabled = false;
@@ -262,9 +278,9 @@ export function mount(root, params = {}) {
     if (s.server_phase === "running") {
       runSearch(1);
     } else if (s.server_phase === "starting") {
-      setStatus("busy", "Ожидание запуска Lampac...");
+      setStatus("busy", t("common.waiting_lampac"));
     } else {
-      setStatus("stopped", "Сервер Lampac остановлен.");
+      setStatus("stopped", t("common.server_stopped"));
     }
   }
 

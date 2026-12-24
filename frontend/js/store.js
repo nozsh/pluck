@@ -1,3 +1,5 @@
+import { t } from "./i18n.js";
+
 // глобальное хранилище приложения: кеширует статус, логи, прогресс обновлений, ленту и списки просмотра
 // и предоставляет обертку над Tauri IPC (invoke) и подписки на события Rust
 const { invoke } = window.__TAURI__.core;
@@ -63,7 +65,7 @@ export async function refreshStatus() {
     store.status = await invoke("get_runtime_status");
     emit("status", store.status);
   } catch (err) {
-    appendLog(`[status] ERROR: ${err}`);
+    appendLog(t("store.log.status_error", { err }));
   }
   return store.status;
 }
@@ -71,16 +73,19 @@ export async function refreshStatus() {
 // запускает check_updates в Rust и сохраняет отчет для страницы обновлений
 export async function runCheckUpdates() {
   emit("checking");
-  appendLog("[check] querying remote releases...");
+  appendLog(t("store.log.check_start"));
   try {
     const report = await invoke("check_updates");
     store.lastCheck = report;
     emit("check", report);
     appendLog(
-      `[check] dotnet=${report.dotnet.latest ?? "err"} lampac=${report.lampac.latest ?? "err"}`,
+      t("store.log.check_result", {
+        dotnet: report.dotnet.latest ?? t("store.log.check_err_short"),
+        lampac: report.lampac.latest ?? t("store.log.check_err_short"),
+      }),
     );
   } catch (err) {
-    appendLog(`[check] ERROR: ${err}`);
+    appendLog(t("store.log.check_error", { err }));
   }
   await refreshStatus();
 }
