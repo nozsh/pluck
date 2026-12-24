@@ -3,6 +3,7 @@
 
 mod config;
 mod i18n;
+mod notify;
 mod runtime;
 mod server;
 mod sync;
