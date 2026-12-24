@@ -4,9 +4,13 @@ rm -rf repomix/*
 mkdir -p repomix
 
 ignore=(
-  "scripts"
   "repomix"
   ".agents"
+  "scripts"
+  "extra"
+  "locales"
+  "landing"
+  "LICENSE"
   "**/*.css"
   "**/*.min.js"
   ".gitignore"
@@ -16,7 +20,6 @@ ignore=(
   "*.sh"
   "*.md"
   "**/init.conf.*"
-  "landing"
 )
 
 # Frontend/Landing CSS "Compressed"
