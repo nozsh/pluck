@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::i18n;
+
 const PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
 const PKG_REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
@@ -52,7 +54,9 @@ impl TempDirGuard {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         let dir = std::env::temp_dir().join(format!("pluck-update-{}-{nanos}", std::process::id()));
-        fs::create_dir_all(&dir).map_err(|e| format!("Не удалось создать временную папку: {e}"))?;
+        fs::create_dir_all(&dir).map_err(|e| {
+            i18n::tf("backend.updater.err_create_temp_dir", &[("err", &e)])
+        })?;
         Ok(Self { path: dir })
     }
 
@@ -138,10 +142,7 @@ fn is_newer_version(latest: &str, current: &str) -> bool {
 fn parse_github_repo(raw: &str) -> Result<(String, String), String> {
     let trimmed = raw.trim().trim_end_matches('/');
     if trimmed.is_empty() {
-        return Err(
-            "В Cargo.toml не задано поле repository = \"https://github.com/owner/repo\""
-                .to_string(),
-        );
+        return Err(i18n::t("backend.updater.err_repo_not_set"));
     }
 
     let path = trimmed
@@ -149,7 +150,12 @@ fn parse_github_repo(raw: &str) -> Result<(String, String), String> {
         .or_else(|| trimmed.strip_prefix("http://github.com/"))
         .or_else(|| trimmed.strip_prefix("github.com/"))
         .or_else(|| trimmed.strip_prefix("git@github.com:"))
-        .ok_or_else(|| format!("Неподдерживаемый URL репозитория (ожидается GitHub): {trimmed}"))?;
+        .ok_or_else(|| {
+            i18n::tf(
+                "backend.updater.err_unsupported_repo_url",
+                &[("url", &trimmed)],
+            )
+        })?;
 
     let path = path.trim_end_matches('/').trim_end_matches(".git");
     let mut parts = path.split('/');
@@ -157,8 +163,9 @@ fn parse_github_repo(raw: &str) -> Result<(String, String), String> {
     let repo = parts.next().unwrap_or("").trim();
 
     if owner.is_empty() || repo.is_empty() || parts.next().is_some() {
-        return Err(format!(
-            "Некорректный путь GitHub-репозитория в Cargo.toml: {trimmed}"
+        return Err(i18n::tf(
+            "backend.updater.err_invalid_repo_path",
+            &[("url", &trimmed)],
         ));
     }
 
@@ -188,7 +195,7 @@ fn build_redirect_client() -> Result<reqwest::Client, String> {
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(15))
         .build()
-        .map_err(|e| format!("Не удалось создать HTTP-клиент: {e}"))
+        .map_err(|e| i18n::tf("backend.updater.err_create_http_client", &[("err", &e)]))
 }
 
 // клиент для скачивания релизного архива с таймаутом подключения
@@ -197,7 +204,12 @@ fn build_download_client() -> Result<reqwest::Client, String> {
         .user_agent(format!("pluck/{PKG_VERSION}"))
         .connect_timeout(Duration::from_secs(15))
         .build()
-        .map_err(|e| format!("Не удалось создать HTTP-клиент загрузки: {e}"))
+        .map_err(|e| {
+            i18n::tf(
+                "backend.updater.err_create_download_client",
+                &[("err", &e)],
+            )
+        })
 }
 
 // вытаскивает тег из URL редиректа GitHub вида /releases/tag/<tag>
@@ -210,10 +222,11 @@ fn extract_tag_from_location(location: &str) -> Result<String, String> {
         }
     }
     if clean.ends_with("/releases") {
-        return Err("В репозитории пока нет опубликованных релизов".to_string());
+        return Err(i18n::t("backend.updater.err_no_releases"));
     }
-    Err(format!(
-        "Не удалось извлечь тег релиза из заголовка Location: {location}"
+    Err(i18n::tf(
+        "backend.updater.err_extract_tag",
+        &[("location", &location)],
     ))
 }
 
@@ -226,7 +239,7 @@ async fn fetch_latest_tag(owner: &str, repo: &str) -> Result<String, String> {
         .get(&url)
         .send()
         .await
-        .map_err(|e| format!("Запрос последнего релиза GitHub: {e}"))?;
+        .map_err(|e| i18n::tf("backend.updater.err_fetch_latest", &[("err", &e)]))?;
 
     let status = resp.status();
     if status.is_redirection() {
@@ -234,16 +247,17 @@ async fn fetch_latest_tag(owner: &str, repo: &str) -> Result<String, String> {
             .headers()
             .get(reqwest::header::LOCATION)
             .and_then(|v| v.to_str().ok())
-            .ok_or_else(|| "GitHub вернул редирект без заголовка Location".to_string())?;
+            .ok_or_else(|| i18n::t("backend.updater.err_missing_location"))?;
         return extract_tag_from_location(location);
     }
 
     if status == reqwest::StatusCode::NOT_FOUND {
-        return Err("Репозиторий или релизы не найдены (HTTP 404)".to_string());
+        return Err(i18n::t("backend.updater.err_repo_not_found"));
     }
 
-    Err(format!(
-        "Неожиданный ответ GitHub при проверке релиза: HTTP {status}"
+    Err(i18n::tf(
+        "backend.updater.err_unexpected_github_status",
+        &[("status", &status)],
     ))
 }
 
@@ -274,7 +288,7 @@ pub async fn check_app_update() -> AppUpdateInfo {
                 has_update: false,
                 download_url: None,
                 asset_name: None,
-                error: Some("Автообновление поддерживается только на Linux и Windows".to_string()),
+                error: Some(i18n::t("backend.updater.err_unsupported_platform")),
             };
         }
     };
@@ -322,13 +336,16 @@ where
         .get(url)
         .send()
         .await
-        .map_err(|e| format!("Не удалось скачать архив: {e}"))?
+        .map_err(|e| i18n::tf("backend.updater.err_download_archive", &[("err", &e)]))?
         .error_for_status()
-        .map_err(|e| format!("Ошибка скачивания архива: {e}"))?;
+        .map_err(|e| {
+            i18n::tf("backend.updater.err_archive_http_status", &[("err", &e)])
+        })?;
 
     let total = resp.content_length();
-    let mut file =
-        fs::File::create(dest).map_err(|e| format!("Не удалось создать временный архив: {e}"))?;
+    let mut file = fs::File::create(dest).map_err(|e| {
+        i18n::tf("backend.updater.err_create_temp_archive", &[("err", &e)])
+    })?;
 
     let started = Instant::now();
     let mut last_emit = Instant::now() - Duration::from_secs(1);
@@ -337,10 +354,10 @@ where
     while let Some(chunk) = resp
         .chunk()
         .await
-        .map_err(|e| format!("Обрыв загрузки архива: {e}"))?
+        .map_err(|e| i18n::tf("backend.updater.err_archive_chunk", &[("err", &e)]))?
     {
         file.write_all(&chunk)
-            .map_err(|e| format!("Ошибка записи архива: {e}"))?;
+            .map_err(|e| i18n::tf("backend.updater.err_write_archive", &[("err", &e)]))?;
         downloaded += chunk.len() as u64;
 
         if last_emit.elapsed() >= Duration::from_millis(100) {
@@ -358,7 +375,7 @@ where
     }
 
     file.flush()
-        .map_err(|e| format!("Ошибка сброса буфера архива: {e}"))?;
+        .map_err(|e| i18n::tf("backend.updater.err_flush_archive", &[("err", &e)]))?;
 
     let elapsed = started.elapsed().as_secs_f64().max(0.001);
     on_progress(UpdateProgress {
@@ -376,35 +393,41 @@ where
 // достает бинарник pluck из tar.gz, пропуская служебные записи архива
 #[cfg(target_os = "linux")]
 fn extract_binary_from_archive(archive_path: &Path, out_bin: &Path) -> Result<(), String> {
-    let file =
-        fs::File::open(archive_path).map_err(|e| format!("Не удалось открыть архив: {e}"))?;
+    let file = fs::File::open(archive_path)
+        .map_err(|e| i18n::tf("backend.updater.err_open_archive", &[("err", &e)]))?;
     let gz = flate2::read::GzDecoder::new(file);
     let mut archive = tar::Archive::new(gz);
 
     let entries = archive
         .entries()
-        .map_err(|e| format!("Ошибка чтения tar.gz: {e}"))?;
+        .map_err(|e| i18n::tf("backend.updater.err_read_targz", &[("err", &e)]))?;
 
     for entry in entries {
-        let mut entry = entry.map_err(|e| format!("Поврежденная запись в tar.gz: {e}"))?;
+        let mut entry = entry
+            .map_err(|e| i18n::tf("backend.updater.err_corrupt_targz_entry", &[("err", &e)]))?;
         if !entry.header().entry_type().is_file() {
             continue;
         }
         let path = entry
             .path()
-            .map_err(|e| format!("Некорректный путь в tar.gz: {e}"))?;
+            .map_err(|e| i18n::tf("backend.updater.err_invalid_targz_path", &[("err", &e)]))?;
         if path.file_name().and_then(|n| n.to_str()) == Some(BINARY_NAME) {
-            let mut out = fs::File::create(out_bin)
-                .map_err(|e| format!("Не удалось создать временный бинарник: {e}"))?;
-            std::io::copy(&mut entry, &mut out)
-                .map_err(|e| format!("Ошибка распаковки бинарника: {e}"))?;
+            let mut out = fs::File::create(out_bin).map_err(|e| {
+                i18n::tf("backend.updater.err_create_temp_binary", &[("err", &e)])
+            })?;
+            std::io::copy(&mut entry, &mut out).map_err(|e| {
+                i18n::tf("backend.updater.err_extract_binary", &[("err", &e)])
+            })?;
             out.sync_all()
-                .map_err(|e| format!("Ошибка записи на диск: {e}"))?;
+                .map_err(|e| i18n::tf("backend.updater.err_sync_binary", &[("err", &e)]))?;
             return Ok(());
         }
     }
 
-    Err(format!("В архиве не найден файл {BINARY_NAME}"))
+    Err(i18n::tf(
+        "backend.updater.err_binary_not_found",
+        &[("name", &BINARY_NAME)],
+    ))
 }
 
 // рекурсивно ищет файл по имени без учета регистра в распакованном zip
@@ -433,24 +456,31 @@ fn find_file_recursive(dir: &Path, target_name: &str) -> Option<PathBuf> {
 fn extract_binary_from_archive(archive_path: &Path, out_bin: &Path) -> Result<(), String> {
     let extract_dir = out_bin
         .parent()
-        .ok_or_else(|| "Не удалось определить временную папку распаковки".to_string())?
+        .ok_or_else(|| i18n::t("backend.updater.err_extract_temp_dir"))?
         .join("extracted");
-    fs::create_dir_all(&extract_dir)
-        .map_err(|e| format!("Не удалось создать папку распаковки: {e}"))?;
+    fs::create_dir_all(&extract_dir).map_err(|e| {
+        i18n::tf("backend.updater.err_create_extract_dir", &[("err", &e)])
+    })?;
 
-    let file =
-        fs::File::open(archive_path).map_err(|e| format!("Не удалось открыть архив: {e}"))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Ошибка чтения zip: {e}"))?;
+    let file = fs::File::open(archive_path)
+        .map_err(|e| i18n::tf("backend.updater.err_open_archive", &[("err", &e)]))?;
+    let mut archive =
+        zip::ZipArchive::new(file).map_err(|e| i18n::tf("backend.updater.err_read_zip", &[("err", &e)]))?;
     archive
         .extract(&extract_dir)
-        .map_err(|e| format!("Ошибка распаковки zip: {e}"))?;
+        .map_err(|e| i18n::tf("backend.updater.err_extract_zip", &[("err", &e)]))?;
 
     let found = find_file_recursive(&extract_dir, BINARY_NAME)
-        .ok_or_else(|| format!("В архиве не найден файл {BINARY_NAME}"))?;
+        .ok_or_else(|| {
+            i18n::tf(
+                "backend.updater.err_binary_not_found",
+                &[("name", &BINARY_NAME)],
+            )
+        })?;
 
     fs::rename(&found, out_bin)
         .or_else(|_| fs::copy(&found, out_bin).map(|_| ()))
-        .map_err(|e| format!("Не удалось переместить распакованный бинарник: {e}"))?;
+        .map_err(|e| i18n::tf("backend.updater.err_move_binary", &[("err", &e)]))?;
 
     Ok(())
 }
@@ -458,7 +488,7 @@ fn extract_binary_from_archive(archive_path: &Path, out_bin: &Path) -> Result<()
 // на остальных платформах самообновление не поддерживается
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 fn extract_binary_from_archive(_archive_path: &Path, _out_bin: &Path) -> Result<(), String> {
-    Err("Автообновление поддерживается только на Linux и Windows".to_string())
+    Err(i18n::t("backend.updater.err_unsupported_platform"))
 }
 
 /// проверяет обновление, скачивает и распаковывает новый бинарник; возвращает None, если версия актуальна
@@ -481,7 +511,7 @@ where
     }
 
     let Some(latest) = info.latest else {
-        return Err("Не удалось определить последнюю версию".to_string());
+        return Err(i18n::t("backend.updater.err_latest_unknown"));
     };
 
     if !info.has_update {
@@ -498,7 +528,7 @@ where
 
     let download_url = info
         .download_url
-        .ok_or_else(|| "Не найдена ссылка для скачивания релиза".to_string())?;
+        .ok_or_else(|| i18n::t("backend.updater.err_download_url_missing"))?;
     let asset_name = info
         .asset_name
         .unwrap_or_else(|| "pluck-update".to_string());
@@ -525,14 +555,16 @@ where
         extract_binary_from_archive(&archive_for_task, &bin_for_task)
     })
     .await
-    .map_err(|e| format!("Ошибка задачи распаковки: {e}"))??;
+    .map_err(|e| i18n::tf("backend.updater.err_extract_task", &[("err", &e)]))??;
 
     // пустой бинарник считаем ошибкой, чтобы не подменить рабочее приложение
     let size = fs::metadata(&extracted_bin)
-        .map_err(|e| format!("Распакованный бинарник недоступен: {e}"))?
+        .map_err(|e| {
+            i18n::tf("backend.updater.err_extracted_binary_meta", &[("err", &e)])
+        })?
         .len();
     if size == 0 {
-        return Err("Распакованный бинарник пуст".to_string());
+        return Err(i18n::t("backend.updater.err_extracted_binary_empty"));
     }
 
     // архив больше не нужен, освобождаем место сразу
@@ -549,15 +581,15 @@ where
 fn replace_current_binary(extracted_bin: &Path, current_exe: &Path) -> Result<(), String> {
     let exe_dir = current_exe
         .parent()
-        .ok_or_else(|| "Не удалось определить директорию текущего бинарника".to_string())?;
+        .ok_or_else(|| i18n::t("backend.updater.err_current_exe_dir"))?;
 
     let staged_new = exe_dir.join(format!("{BINARY_NAME}.new"));
     let _ = fs::remove_file(&staged_new);
 
     fs::copy(extracted_bin, &staged_new).map_err(|e| {
-        format!(
-            "Не удалось скопировать новый бинарник в {}: {e}",
-            exe_dir.display()
+        i18n::tf(
+            "backend.updater.err_copy_new_binary",
+            &[("dir", &exe_dir.display()), ("err", &e)],
         )
     })?;
 
@@ -566,7 +598,9 @@ fn replace_current_binary(extracted_bin: &Path, current_exe: &Path) -> Result<()
         use std::os::unix::fs::PermissionsExt;
         // на Unix сразу даем новому файлу права на исполнение
         fs::set_permissions(&staged_new, fs::Permissions::from_mode(0o755))
-            .map_err(|e| format!("Не удалось выставить права +x: {e}"))?;
+            .map_err(|e| {
+                i18n::tf("backend.updater.err_set_exec_permissions", &[("err", &e)])
+            })?;
     }
 
     #[cfg(target_os = "windows")]
@@ -577,13 +611,16 @@ fn replace_current_binary(extracted_bin: &Path, current_exe: &Path) -> Result<()
 
         if let Err(e) = fs::rename(current_exe, &backup_old) {
             let _ = fs::remove_file(&staged_new);
-            return Err(format!("Не удалось переименовать текущий exe: {e}"));
+            return Err(i18n::tf(
+                "backend.updater.err_rename_current_exe",
+                &[("err", &e)],
+            ));
         }
 
         if let Err(e) = fs::rename(&staged_new, current_exe) {
             let _ = fs::rename(&backup_old, current_exe);
             let _ = fs::remove_file(&staged_new);
-            return Err(format!("Не удалось подменить exe новым файлом: {e}"));
+            return Err(i18n::tf("backend.updater.err_replace_exe", &[("err", &e)]));
         }
     }
 
@@ -591,7 +628,7 @@ fn replace_current_binary(extracted_bin: &Path, current_exe: &Path) -> Result<()
     {
         if let Err(e) = fs::rename(&staged_new, current_exe) {
             let _ = fs::remove_file(&staged_new);
-            return Err(format!("Не удалось заменить бинарник: {e}"));
+            return Err(i18n::tf("backend.updater.err_rename_binary", &[("err", &e)]));
         }
     }
 
@@ -601,8 +638,9 @@ fn replace_current_binary(extracted_bin: &Path, current_exe: &Path) -> Result<()
 /// заменяет текущий бинарник и удаляет временную папку с остатками обновления; возвращает путь к новому бинарнику
 pub fn apply_prepared_update(prepared: PreparedUpdate) -> Result<PathBuf, String> {
     // захватываем путь до замены (на Linux /proc/self/exe после rename помечается "(deleted)")
-    let current_exe = std::env::current_exe()
-        .map_err(|e| format!("Не удалось определить путь к текущему бинарнику: {e}"))?;
+    let current_exe = std::env::current_exe().map_err(|e| {
+        i18n::tf("backend.updater.err_current_exe_path", &[("err", &e)])
+    })?;
 
     replace_current_binary(&prepared.extracted_bin, &current_exe)?;
 
@@ -617,7 +655,7 @@ pub fn spawn_restarted(exe_path: &Path) -> Result<(), String> {
     let mut cmd = Command::new(exe_path);
     cmd.args(std::env::args_os().skip(1));
     cmd.spawn()
-        .map_err(|e| format!("Не удалось запустить обновленный бинарник: {e}"))?;
+        .map_err(|e| i18n::tf("backend.updater.err_spawn_restarted", &[("err", &e)]))?;
     Ok(())
 }
 

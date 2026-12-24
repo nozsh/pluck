@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{Emitter, Manager};
 
-use crate::{runtime, tmdb};
+use crate::{i18n, runtime, tmdb};
 
 // столько последних строк лога держим в памяти для get_server_logs
 const MAX_BUFFERED_LOGS: usize = 200;
@@ -137,7 +137,7 @@ impl LampacState {
 
         if let Some(ref mut existing) = inner.running {
             match existing.child.try_wait() {
-                Ok(None) => return Err("Lampac уже запущен".to_string()),
+                Ok(None) => return Err(i18n::t("backend.server.err_already_running")),
                 _ => inner.running = None,
             }
         }
@@ -146,21 +146,27 @@ impl LampacState {
         let dotnet_ver = state
             .dotnet
             .current
-            .ok_or_else(|| "Установите .NET (кнопка «Обновить»)".to_string())?;
+            .ok_or_else(|| i18n::t("backend.server.err_dotnet_not_installed"))?;
         let lampac_ver = state
             .lampac
             .current
-            .ok_or_else(|| "Установите Lampac (кнопка «Обновить»)".to_string())?;
+            .ok_or_else(|| i18n::t("backend.server.err_lampac_not_installed"))?;
 
         let dotnet_dir = runtime::dotnet_version_dir(&dotnet_ver)?;
         let dotnet_bin = runtime::dotnet_bin_in(&dotnet_dir);
         if !dotnet_bin.is_file() {
-            return Err(format!("Не найден dotnet: {}", dotnet_bin.display()));
+            return Err(i18n::tf(
+                "backend.server.err_dotnet_missing",
+                &[("path", &dotnet_bin.display())],
+            ));
         }
 
         let lampac_dir = runtime::lampac_version_dir(&lampac_ver)?;
         if !lampac_dir.join("Core.dll").is_file() {
-            return Err(format!("Не найден Core.dll в {}", lampac_dir.display()));
+            return Err(i18n::tf(
+                "backend.server.err_core_dll_missing",
+                &[("path", &lampac_dir.display())],
+            ));
         }
 
         prepare_config(&lampac_dir)?;
@@ -202,7 +208,7 @@ impl LampacState {
 
         let mut child = cmd
             .spawn()
-            .map_err(|e| format!("Не удалось запустить dotnet: {e}"))?;
+            .map_err(|e| i18n::tf("backend.server.err_dotnet_spawn", &[("err", &e)]))?;
 
         // на Windows добавляем процесс в Job Object, чтобы Lampac умер вместе с приложением
         #[cfg(windows)]
@@ -225,7 +231,7 @@ impl LampacState {
 
         #[cfg(windows)]
         if let Some(warn) = job_warn {
-            self.push_log(&app, format!("[warn] Win32 Job Object: {warn}"));
+            self.push_log(&app, i18n::tf("backend.server.log_job_warn", &[("warn", &warn)]));
         }
 
         // сообщаем фронтенду о старте до запуска health-check
@@ -274,7 +280,13 @@ impl LampacState {
                 match tmdb::probe_once(&client, &base_url).await {
                     Ok(_) => {
                         if state.mark_ready(pid) {
-                            state.push_log(&app_health, format!("[server] готов ({base_url})"));
+                            state.push_log(
+                                &app_health,
+                                i18n::tf(
+                                    "backend.server.log_ready",
+                                    &[("base_url", &base_url)],
+                                ),
+                            );
                             let _ = app_health.emit("server-status", ServerPhase::Running);
                         }
                         return;
@@ -285,7 +297,10 @@ impl LampacState {
                     Err(e) => {
                         state.push_log(
                             &app_health,
-                            format!("[server] ошибка health-check: {}", tmdb::format_err(&e)),
+                            i18n::tf(
+                                "backend.server.log_health_error",
+                                &[("err", &tmdb::format_err(&e))],
+                            ),
                         );
                         return;
                     }
@@ -294,12 +309,17 @@ impl LampacState {
 
             app_health.state::<LampacState>().push_log(
                 &app_health,
-                format!("[server] не ответил на {base_url}/version?type=hash за 15с"),
+                i18n::tf("backend.server.log_timeout", &[("base_url", &base_url)]),
             );
         });
 
-        Ok(format!(
-            "Запускается Lampac {lampac_ver} на .NET {dotnet_ver} (PID {pid})"
+        Ok(i18n::tf(
+            "backend.server.status_starting",
+            &[
+                ("lampac", &lampac_ver),
+                ("dotnet", &dotnet_ver),
+                ("pid", &pid),
+            ],
         ))
     }
 
@@ -316,9 +336,9 @@ impl LampacState {
             if let Some(app) = app {
                 let _ = app.emit("server-status", ServerPhase::Stopped);
             }
-            Ok("Lampac остановлен".to_string())
+            Ok(i18n::t("backend.server.status_stopped"))
         } else {
-            Ok("Lampac не запущен".to_string())
+            Ok(i18n::t("backend.server.status_not_running"))
         }
     }
 }

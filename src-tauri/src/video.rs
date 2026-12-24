@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
-use crate::{runtime, tmdb};
+use crate::{i18n, runtime, tmdb};
 
 const BROWSER_UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 // встроенный шаблон правил озвучек на случай, если configs/voices.toml не найден рядом с приложением
@@ -609,9 +609,10 @@ async fn get_json(
 
     let cleaned = body.trim().trim_start_matches('\u{feff}');
     if cleaned.is_empty() {
-        return Err("Пустой ответ от Lampac".to_string());
+        return Err(i18n::t("backend.video.err_empty_response"));
     }
-    serde_json::from_str(cleaned).map_err(|e| format!("Некорректный JSON: {e}"))
+    serde_json::from_str(cleaned)
+        .map_err(|e| i18n::tf("backend.video.err_invalid_json", &[("err", &e)]))
 }
 
 // запрашивает /externalids за imdb_id и kinopoisk_id; при ошибке остается imdb из запроса
@@ -696,16 +697,18 @@ async fn fetch_balancers(
     let url = format!("{base_url}/lite/events");
     let val = get_json(client, &url, common_params)
         .await
-        .map_err(|e| format!("Не удалось получить список источников (/lite/events): {e}"))?;
+        .map_err(|e| {
+            i18n::tf("backend.video.err_fetch_balancers", &[("err", &e)])
+        })?;
 
     if val.get("accsdb").and_then(Value::as_bool) == Some(true) {
-        return Err("Lampac требует авторизацию (accsdb)".to_string());
+        return Err(i18n::t("backend.video.err_accsdb"));
     }
 
     let arr = val
         .as_array()
         .or_else(|| val.get("online").and_then(Value::as_array))
-        .ok_or_else(|| "Неожиданный формат ответа /lite/events".to_string())?;
+        .ok_or_else(|| i18n::t("backend.video.err_events_format"))?;
 
     let mut out = Vec::new();
     for item in arr {
@@ -1345,7 +1348,9 @@ async fn resolve_call_url(
     let target = ensure_rjson(&normalize_url(base_url, url));
     let val = get_json(client, &target, &[])
         .await
-        .map_err(|e| format!("Не удалось получить поток: {e}"))?;
+        .map_err(|e| {
+            i18n::tf("backend.video.err_resolve_stream", &[("err", &e)])
+        })?;
 
     let qualities = parse_qualities(&val["quality"], base_url);
     let mut subtitles =
@@ -1357,7 +1362,7 @@ async fn resolve_call_url(
     }
 
     let stream_url = extract_best_stream_url(&val, &qualities, base_url, true)
-        .ok_or_else(|| "Балансер не вернул ссылку на видеопоток".to_string())?;
+        .ok_or_else(|| i18n::t("backend.video.err_no_stream_link"))?;
 
     let probe = probe_stream(stream_url).await;
     Ok(ResolvedStream {
@@ -1414,14 +1419,16 @@ pub async fn resolve_video_stream(
         let target = ensure_rjson(&normalize_url(&base_url, &url));
         let val = get_json(&client, &target, &[])
             .await
-            .map_err(|e| format!("Не удалось загрузить озвучку: {e}"))?;
+            .map_err(|e| {
+                i18n::tf("backend.video.err_load_voice", &[("err", &e)])
+            })?;
 
         let cfg = load_voices_config();
         let items = parse_playable_payload("", &val, &base_url, None, &cfg);
         let picked = episode
             .and_then(|ep| items.iter().find(|i| i.episode == Some(ep)))
             .or_else(|| items.first())
-            .ok_or_else(|| "В выбранной озвучке нет доступных потоков".to_string())?;
+            .ok_or_else(|| i18n::t("backend.video.err_no_voice_streams"))?;
 
         let merged_subs = merge_subtitles(picked.subtitles.clone(), subtitles);
         let merged_call = picked.subtitles_call.clone().or(subtitles_call);
@@ -1450,7 +1457,10 @@ pub async fn resolve_video_stream(
         });
     }
 
-    Err(format!("Неизвестный метод воспроизведения: {method}"))
+    Err(i18n::tf(
+        "backend.video.err_unknown_method",
+        &[("method", &method)],
+    ))
 }
 
 /// скачивает внешние субтитры без CORS и конвертирует SRT в WebVTT для HTML5 track (subtitles.js)

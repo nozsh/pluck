@@ -1,6 +1,7 @@
 // управление версиями .NET 10 и Lampac: скачивание и распаковка, хранение до трех версий в runtime/,
 // откат к предыдущей версии, state.json и симлинки data/cache и data/database на активную версию
 
+use crate::i18n;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -70,7 +71,7 @@ pub fn app_dir() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     exe.parent()
         .map(|p| p.to_path_buf())
-        .ok_or_else(|| "Не удалось определить папку бинаря".to_string())
+        .ok_or_else(|| i18n::t("backend.runtime.err_app_dir"))
 }
 
 /// папка runtime/ с установленными версиями .NET/Lampac и state.json
@@ -100,7 +101,8 @@ pub fn load_state() -> Result<RuntimeState, String> {
         return Ok(RuntimeState::default());
     }
     let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    serde_json::from_str(&raw).map_err(|e| format!("Битый state.json: {e}"))
+    serde_json::from_str(&raw)
+        .map_err(|e| i18n::tf("backend.runtime.err_invalid_state", &[("err", &e)]))
 }
 
 /// сохраняет state.json, создавая папку runtime/ при необходимости
@@ -115,7 +117,10 @@ pub fn save_state(state: &RuntimeState) -> Result<(), String> {
 fn format_version_dir(version: &str) -> Result<String, String> {
     let clean = version.trim();
     if clean.is_empty() || clean.contains('/') || clean.contains('\\') || clean.contains("..") {
-        return Err(format!("Некорректная версия: {clean}"));
+        return Err(i18n::tf(
+            "backend.runtime.err_invalid_version",
+            &[("version", &clean)],
+        ));
     }
     if clean.starts_with('v') {
         Ok(clean.to_string())
@@ -154,7 +159,10 @@ fn dotnet_platform() -> Result<(&'static str, &'static str, bool), String> {
         ("linux", "aarch64") => Ok(("linux-arm64", "tar.gz", false)),
         ("windows", "x86_64") => Ok(("win-x64", "zip", true)),
         ("windows", "aarch64") => Ok(("win-arm64", "zip", true)),
-        (os, arch) => Err(format!("Неподдерживаемая платформа: {os}/{arch}")),
+        (os, arch) => Err(i18n::tf(
+            "backend.runtime.err_unsupported_platform",
+            &[("os", &os), ("arch", &arch)],
+        )),
     }
 }
 
@@ -176,9 +184,9 @@ async fn latest_dotnet_release() -> Result<DotnetRelease, String> {
         .map_err(|e| e.to_string())?;
 
     if !resp.status().is_redirection() {
-        return Err(format!(
-            "Ожидался редирект от aka.ms, получен статус {}",
-            resp.status()
+        return Err(i18n::tf(
+            "backend.runtime.err_aka_redirect",
+            &[("status", &resp.status())],
         ));
     }
 
@@ -186,13 +194,18 @@ async fn latest_dotnet_release() -> Result<DotnetRelease, String> {
         .headers()
         .get(reqwest::header::LOCATION)
         .and_then(|v| v.to_str().ok())
-        .ok_or_else(|| "В ответе aka.ms отсутствует заголовок Location".to_string())?;
+        .ok_or_else(|| i18n::t("backend.runtime.err_aka_location"))?;
 
     let version = location
         .split_once("/Runtime/")
         .and_then(|(_, rest)| rest.split('/').next())
         .filter(|v| !v.is_empty())
-        .ok_or_else(|| format!("Не удалось извлечь версию .NET из Location: {location}"))?;
+        .ok_or_else(|| {
+            i18n::tf(
+                "backend.runtime.err_aka_version",
+                &[("location", &location)],
+            )
+        })?;
 
     Ok(DotnetRelease {
         version: version.to_string(),
@@ -216,9 +229,9 @@ async fn latest_lampac_tag() -> Result<String, String> {
         .map_err(|e| e.to_string())?;
 
     if !resp.status().is_redirection() {
-        return Err(format!(
-            "Ожидался редирект от GitHub, получен статус {}",
-            resp.status()
+        return Err(i18n::tf(
+            "backend.runtime.err_github_redirect",
+            &[("status", &resp.status())],
         ));
     }
 
@@ -226,13 +239,13 @@ async fn latest_lampac_tag() -> Result<String, String> {
         .headers()
         .get(reqwest::header::LOCATION)
         .and_then(|v| v.to_str().ok())
-        .ok_or_else(|| "В ответе GitHub отсутствует заголовок Location".to_string())?;
+        .ok_or_else(|| i18n::t("backend.runtime.err_github_location"))?;
 
     let tag = location
         .rsplit_once("/releases/tag/")
         .map(|(_, t)| t.split('?').next().unwrap_or(t))
         .filter(|t| !t.is_empty())
-        .ok_or_else(|| format!("Не удалось извлечь тег из Location: {location}"))?;
+        .ok_or_else(|| i18n::tf("backend.runtime.err_github_tag", &[("location", &location)]))?;
 
     Ok(tag.to_string())
 }
@@ -333,6 +346,19 @@ fn push_recent(list: &mut Vec<String>, version: &str) {
     list.push(version.to_string());
 }
 
+// дописывает к итоговому сообщению суффикс об удаленных старых версиях с учетом плюрализации
+fn append_removed_suffix(msg: &mut String, removed: &[String]) {
+    if !removed.is_empty() {
+        let joined = removed.join(", ");
+        let suffix = i18n::tp(
+            "backend.runtime.removed_old",
+            removed.len() as u64,
+            &[("list", &joined)],
+        );
+        msg.push_str(&format!(" ({suffix})"));
+    }
+}
+
 // удаляет старые версии сверх лимита, не трогая защищенные; для Lampac предварительно снимает симлинки data
 fn prune_versions(
     installed: &mut Vec<String>,
@@ -358,7 +384,10 @@ fn prune_versions(
             }
             if dir.exists() {
                 std::fs::remove_dir_all(&dir).map_err(|e| {
-                    format!("Не удалось удалить старую версию {}: {e}", dir.display())
+                    i18n::tf(
+                        "backend.runtime.err_prune_failed",
+                        &[("path", &dir.display()), ("err", &e)],
+                    )
                 })?;
             }
         }
@@ -458,7 +487,10 @@ pub async fn update_dotnet(mut on_progress: impl FnMut(ProgressEvent)) -> Result
             total: None,
             speed_bps: 0,
         });
-        return Ok(format!(".NET уже актуален ({})", release.version));
+        return Ok(i18n::tf(
+            "backend.runtime.dotnet_up_to_date",
+            &[("version", &release.version)],
+        ));
     }
 
     if !dotnet_bin_in(&target_dir).is_file() {
@@ -502,11 +534,23 @@ pub async fn update_dotnet(mut on_progress: impl FnMut(ProgressEvent)) -> Result
     });
 
     let mut msg = match old {
-        Some(prev) => format!("Обновлен .NET: {prev} -> {}", release.version),
-        None => format!("Установлен .NET: {}", release.version),
+        Some(prev) => i18n::tf(
+            "backend.runtime.dotnet_updated",
+            &[("prev", &prev), ("version", &release.version)],
+        ),
+        None => i18n::tf(
+            "backend.runtime.dotnet_installed",
+            &[("version", &release.version)],
+        ),
     };
     if !removed.is_empty() {
-        msg.push_str(&format!(" (удалены старые: {})", removed.join(", ")));
+        let joined = removed.join(", ");
+        let suffix = i18n::tp(
+            "backend.runtime.removed_old",
+            removed.len() as u64,
+            &[("list", &joined)],
+        );
+        msg.push_str(&format!(" ({suffix})"));
     }
     Ok(msg)
 }
@@ -521,10 +565,13 @@ pub async fn downgrade_dotnet(
         .dotnet
         .previous
         .clone()
-        .ok_or_else(|| "Откат недоступен: обновлений .NET еще не было".to_string())?;
+        .ok_or_else(|| i18n::t("backend.runtime.dotnet_downgrade_unavailable"))?;
 
     if state.dotnet.current.as_deref() == Some(target_ver.as_str()) {
-        return Err(format!("Версия .NET {target_ver} уже активна"));
+        return Err(i18n::tf(
+            "backend.runtime.dotnet_already_active",
+            &[("version", &target_ver)],
+        ));
     }
 
     let target_dir = dotnet_version_dir(&target_ver)?;
@@ -562,17 +609,20 @@ pub async fn downgrade_dotnet(
     });
 
     let source = if redownloaded {
-        "скачано заново"
+        i18n::t("backend.runtime.source_redownloaded")
     } else {
-        "из локальной папки"
+        i18n::t("backend.runtime.source_local")
     };
-    let mut msg = format!(
-        "Откат .NET: {} -> {target_ver} ({source})",
-        from.unwrap_or_else(|| "?".to_string())
+    let from_ver = from.unwrap_or_else(|| i18n::t("common.unknown"));
+    let mut msg = i18n::tf(
+        "backend.runtime.dotnet_downgraded",
+        &[
+            ("from", &from_ver),
+            ("to", &target_ver),
+            ("source", &source),
+        ],
     );
-    if !removed.is_empty() {
-        msg.push_str(&format!(" (удалены старые: {})", removed.join(", ")));
-    }
+    append_removed_suffix(&mut msg, &removed);
     Ok(msg)
 }
 
@@ -603,7 +653,7 @@ pub async fn update_lampac(mut on_progress: impl FnMut(ProgressEvent)) -> Result
             total: None,
             speed_bps: 0,
         });
-        return Ok(format!("Lampac уже актуален ({tag})"));
+        return Ok(i18n::tf("backend.runtime.lampac_up_to_date", &[("version", &tag)]));
     }
 
     if !target_dir.join("Core.dll").is_file() {
@@ -669,12 +719,13 @@ pub async fn update_lampac(mut on_progress: impl FnMut(ProgressEvent)) -> Result
     });
 
     let mut msg = match old {
-        Some(prev) => format!("Обновлен Lampac: {prev} -> {tag}"),
-        None => format!("Установлен Lampac: {tag}"),
+        Some(prev) => i18n::tf(
+            "backend.runtime.lampac_updated",
+            &[("prev", &prev), ("version", &tag)],
+        ),
+        None => i18n::tf("backend.runtime.lampac_installed", &[("version", &tag)]),
     };
-    if !removed.is_empty() {
-        msg.push_str(&format!(" (удалены старые: {})", removed.join(", ")));
-    }
+    append_removed_suffix(&mut msg, &removed);
     Ok(msg)
 }
 
@@ -688,10 +739,13 @@ pub async fn downgrade_lampac(
         .lampac
         .previous
         .clone()
-        .ok_or_else(|| "Откат недоступен: обновлений Lampac еще не было".to_string())?;
+        .ok_or_else(|| i18n::t("backend.runtime.lampac_downgrade_unavailable"))?;
 
     if state.lampac.current.as_deref() == Some(target_tag.as_str()) {
-        return Err(format!("Версия {target_tag} уже активна"));
+        return Err(i18n::tf(
+            "backend.runtime.lampac_already_active",
+            &[("version", &target_tag)],
+        ));
     }
 
     let target_dir = lampac_version_dir(&target_tag)?;
@@ -760,17 +814,16 @@ pub async fn downgrade_lampac(
     });
 
     let source = if redownloaded {
-        "скачано заново"
+        i18n::t("backend.runtime.source_redownloaded")
     } else {
-        "из локальной папки"
+        i18n::t("backend.runtime.source_local")
     };
-    let mut msg = format!(
-        "Откат Lampac: {} -> {target_tag} ({source})",
-        from.unwrap_or_else(|| "?".to_string())
+    let from_ver = from.unwrap_or_else(|| i18n::t("common.unknown"));
+    let mut msg = i18n::tf(
+        "backend.runtime.lampac_downgraded",
+        &[("from", &from_ver), ("to", &target_tag), ("source", &source)],
     );
-    if !removed.is_empty() {
-        msg.push_str(&format!(" (удалены старые: {})", removed.join(", ")));
-    }
+    append_removed_suffix(&mut msg, &removed);
     Ok(msg)
 }
 
@@ -864,10 +917,12 @@ pub fn link_dir(real_target: &Path, link_path: &Path) -> Result<(), String> {
             remove_dir_link(link_path)?;
         }
         Ok(_) => {
-            return Err(format!(
-                "{} уже существует как обычная папка/файл — удали или перенеси ее в {}",
-                link_path.display(),
-                real_target.display()
+            return Err(i18n::tf(
+                "backend.runtime.err_path_exists_not_symlink",
+                &[
+                    ("path", &link_path.display()),
+                    ("target", &real_target.display()),
+                ],
             ));
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -890,15 +945,23 @@ pub fn unlink_if_symlink(link_path: &Path) -> Result<(), String> {
 // создает обычный symlink на Unix
 #[cfg(unix)]
 fn create_dir_link(real_target: &Path, link_path: &Path) -> Result<(), String> {
-    std::os::unix::fs::symlink(real_target, link_path)
-        .map_err(|e| format!("Не удалось создать symlink {}: {e}", link_path.display()))
+    std::os::unix::fs::symlink(real_target, link_path).map_err(|e| {
+        i18n::tf(
+            "backend.runtime.err_symlink_create",
+            &[("path", &link_path.display()), ("err", &e)],
+        )
+    })
 }
 
 // удаляет symlink на Unix
 #[cfg(unix)]
 fn remove_dir_link(link_path: &Path) -> Result<(), String> {
-    std::fs::remove_file(link_path)
-        .map_err(|e| format!("Не удалось удалить symlink {}: {e}", link_path.display()))
+    std::fs::remove_file(link_path).map_err(|e| {
+        i18n::tf(
+            "backend.runtime.err_symlink_remove",
+            &[("path", &link_path.display()), ("err", &e)],
+        )
+    })
 }
 
 // создает junction через mklink /J без окна консоли
@@ -914,12 +977,12 @@ fn create_dir_link(real_target: &Path, link_path: &Path) -> Result<(), String> {
         .arg(real_target)
         .creation_flags(CREATE_NO_WINDOW)
         .status()
-        .map_err(|e| format!("Не удалось запустить mklink: {e}"))?;
+        .map_err(|e| i18n::tf("backend.runtime.err_mklink_spawn", &[("err", &e)]))?;
 
     if !status.success() {
-        return Err(format!(
-            "mklink /J завершился с ошибкой для {}",
-            link_path.display()
+        return Err(i18n::tf(
+            "backend.runtime.err_mklink_failed",
+            &[("path", &link_path.display())],
         ));
     }
     Ok(())
@@ -928,6 +991,10 @@ fn create_dir_link(real_target: &Path, link_path: &Path) -> Result<(), String> {
 // удаляет junction на Windows через remove_dir, не затрагивая целевую папку
 #[cfg(windows)]
 fn remove_dir_link(link_path: &Path) -> Result<(), String> {
-    std::fs::remove_dir(link_path)
-        .map_err(|e| format!("Не удалось удалить junction {}: {e}", link_path.display()))
+    std::fs::remove_dir(link_path).map_err(|e| {
+        i18n::tf(
+            "backend.runtime.err_junction_remove",
+            &[("path", &link_path.display()), ("err", &e)],
+        )
+    })
 }

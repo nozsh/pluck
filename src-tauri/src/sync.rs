@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::tmdb;
+use crate::{i18n, tmdb};
 
 const USER_AGENT: &str = "lampac-client/0.1";
 // uid локального пользователя и путь в storage-API Lampac, где лежит watching_state
@@ -323,15 +323,26 @@ impl SyncState {
             .header(reqwest::header::ACCEPT_ENCODING, "identity")
             .send()
             .await
-            .map_err(|e| format!("Storage get: {}", tmdb::format_err(&e)))?
+            .map_err(|e| {
+                i18n::tf(
+                    "backend.sync.err_storage_get",
+                    &[("err", &tmdb::format_err(&e))],
+                )
+            })?
             .error_for_status()
-            .map_err(|e| format!("Storage get HTTP: {}", tmdb::format_err(&e)))?
+            .map_err(|e| {
+                i18n::tf(
+                    "backend.sync.err_storage_get_http",
+                    &[("err", &tmdb::format_err(&e))],
+                )
+            })?
             .text()
             .await
             .map_err(|e| tmdb::format_err(&e))?;
 
-        let outer: Value =
-            serde_json::from_str(body.trim()).map_err(|e| format!("Storage get JSON: {e}"))?;
+        let outer: Value = serde_json::from_str(body.trim()).map_err(|e| {
+            i18n::tf("backend.sync.err_storage_get_json", &[("err", &e)])
+        })?;
 
         if outer["success"].as_bool() != Some(true) {
             return Ok(WatchingStore::default());
@@ -360,18 +371,32 @@ impl SyncState {
             .body(payload)
             .send()
             .await
-            .map_err(|e| format!("Storage set: {}", tmdb::format_err(&e)))?
+            .map_err(|e| {
+                i18n::tf(
+                    "backend.sync.err_storage_set",
+                    &[("err", &tmdb::format_err(&e))],
+                )
+            })?
             .error_for_status()
-            .map_err(|e| format!("Storage set HTTP: {}", tmdb::format_err(&e)))?
+            .map_err(|e| {
+                i18n::tf(
+                    "backend.sync.err_storage_set_http",
+                    &[("err", &tmdb::format_err(&e))],
+                )
+            })?
             .text()
             .await
             .map_err(|e| tmdb::format_err(&e))?;
 
-        let outer: Value =
-            serde_json::from_str(body.trim()).map_err(|e| format!("Storage set JSON: {e}"))?;
+        let outer: Value = serde_json::from_str(body.trim()).map_err(|e| {
+            i18n::tf("backend.sync.err_storage_set_json", &[("err", &e)])
+        })?;
 
         if outer["success"].as_bool() != Some(true) {
-            return Err(format!("Lampac storage/set вернул ошибку: {body}"));
+            return Err(i18n::tf(
+                "backend.sync.err_storage_set_rejected",
+                &[("body", &body)],
+            ));
         }
         Ok(())
     }
@@ -392,15 +417,26 @@ impl SyncState {
             .header(reqwest::header::ACCEPT_ENCODING, "identity")
             .send()
             .await
-            .map_err(|e| format!("TimeCode all: {}", tmdb::format_err(&e)))?
+            .map_err(|e| {
+                i18n::tf(
+                    "backend.sync.err_timecode_all",
+                    &[("err", &tmdb::format_err(&e))],
+                )
+            })?
             .error_for_status()
-            .map_err(|e| format!("TimeCode all HTTP: {}", tmdb::format_err(&e)))?
+            .map_err(|e| {
+                i18n::tf(
+                    "backend.sync.err_timecode_all_http",
+                    &[("err", &tmdb::format_err(&e))],
+                )
+            })?
             .text()
             .await
             .map_err(|e| tmdb::format_err(&e))?;
 
-        let raw: Value =
-            serde_json::from_str(body.trim()).map_err(|e| format!("TimeCode all JSON: {e}"))?;
+        let raw: Value = serde_json::from_str(body.trim()).map_err(|e| {
+            i18n::tf("backend.sync.err_timecode_all_json", &[("err", &e)])
+        })?;
 
         let mut out = HashMap::new();
         if let Some(map) = raw.as_object() {
@@ -455,9 +491,19 @@ impl SyncState {
             .body(form_body)
             .send()
             .await
-            .map_err(|e| format!("TimeCode add: {}", tmdb::format_err(&e)))?
+            .map_err(|e| {
+                i18n::tf(
+                    "backend.sync.err_timecode_add",
+                    &[("err", &tmdb::format_err(&e))],
+                )
+            })?
             .error_for_status()
-            .map_err(|e| format!("TimeCode add HTTP: {}", tmdb::format_err(&e)))?;
+            .map_err(|e| {
+                i18n::tf(
+                    "backend.sync.err_timecode_add_http",
+                    &[("err", &tmdb::format_err(&e))],
+                )
+            })?;
 
         Ok(())
     }
@@ -789,7 +835,7 @@ impl SyncState {
         let viewed = store
             .viewed_items
             .remove(&key)
-            .ok_or_else(|| "Тайтл не найден в списке Просмотрено".to_string())?;
+            .ok_or_else(|| i18n::t("backend.sync.err_not_found_in_viewed"))?;
         store.viewed.remove(&key);
         store.later.remove(&key);
 

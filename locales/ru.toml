@@ -1,0 +1,575 @@
+# единый словарь текстов приложения для локали ru (Rust, JS и HTML)
+
+[common]
+none = "нет"
+dash = "—"
+unknown = "?"
+error = "error"
+clear = "Очистить"
+rollback = "Откатиться"
+mark_viewed = "✓ Просмотрено"
+remove = "✕ Убрать"
+err_action = "Ошибка: {err}"
+filter_all = "Все"
+filter_movie = "Фильмы"
+filter_tv = "Сериалы"
+waiting_lampac = "Ожидание запуска Lampac..."
+server_stopped = "Сервер Lampac остановлен."
+back = "← Назад"
+rating = "Рейтинг"
+cancel = "Отмена"
+close = "Закрыть"
+
+[topbar]
+nav_aria = "Навигация"
+nav_root = "Главная"
+nav_config = "Конфиг"
+nav_update = "Обновления"
+search_placeholder = "🔎⚡🎬 (u: актер)"
+search_submit = "Найти"
+scroll_top = "Наверх"
+
+[topbar.server]
+running = "SERVER: RUNNING"
+starting = "SERVER: STARTING..."
+stopped = "SERVER: STOPPED"
+
+[router]
+route_error_title = "ROUTE ERROR"
+
+[store.log]
+status_error = "[status] ERROR: {err}"
+check_start = "[check] querying remote releases..."
+check_result = "[check] dotnet={dotnet} lampac={lampac}"
+check_error = "[check] ERROR: {err}"
+check_err_short = "err"
+
+[page.update]
+title = "RUNTIME // Обновления"
+check_updates = "Проверить обновления"
+start_server = "Запустить сервер"
+stop_server = "Остановить сервер"
+dotnet_title = "DOTNET // ASP.NET CORE 10"
+lampac_title = "LAMPAC // NEXTGEN CORE"
+app_title = "PLUCK // APPLICATION"
+console_title = "OUTPUT // STREAM"
+label_current = "Текущая"
+label_latest = "Последняя"
+label_previous = "Предыдущая"
+label_stored = "Хранятся"
+btn_dotnet_update = "Обновить .NET"
+btn_lampac_update = "Обновить Lampac"
+btn_app_update = "Обновить Pluck"
+
+[page.update.badge]
+idle = "Не проверено"
+checking = "ПРОВЕРКА..."
+error = "ПРОВЕРКА НЕ УДАЛАСЬ"
+missing = "НЕ УСТАНОВЛЕН"
+outdated = "ДОСТУПНО ОБНОВЛЕНИЕ"
+ok = "АКТУАЛЬНО"
+
+[page.update.stored]
+zero = "0 / {max}"
+one = "{count} / {max} ({list})"
+few = "{count} / {max} ({list})"
+many = "{count} / {max} ({list})"
+other = "{count} / {max} ({list})"
+
+[page.update.units]
+b = "{value} B"
+kb = "{value} KB"
+mb = "{value} MB"
+speed = "{value}/s"
+
+[page.update.progress]
+checking = "{label} [{spinner}] resolving latest release..."
+downloading_known = "{label} [{bar}] {pct}  {downloaded} / {total}  {speed}"
+downloading_unknown = "{label} [{spinner}] {downloaded}  {speed}"
+extracting = "{label} [{bar}] 100.0%  extracting archive..."
+installing = "{label} [{bar}] 100.0%  installing & restarting..."
+
+[page.update.log]
+action_error = "[{tag}] ERROR: {err}"
+starting_update = "starting update..."
+starting_downgrade = "starting downgrade..."
+server_starting = "starting..."
+server_stopping = "stopping..."
+
+[backend.lib]
+err_server_not_running = "Сервер Lampac не запущен"
+err_app_check = "Ошибка проверки обновления приложения: {err}"
+err_invalid_scope = "Некорректный scope: {scope}"
+restarted_suffix = " | Перезапущен: {msg}"
+app_up_to_date = "Уже установлена актуальная версия {version}"
+app_updated_restarting = "Обновлено до {version}, перезапуск..."
+
+[backend.runtime]
+err_app_dir = "Не удалось определить папку бинаря"
+err_invalid_state = "Битый state.json: {err}"
+err_invalid_version = "Некорректная версия: {version}"
+err_unsupported_platform = "Неподдерживаемая платформа: {os}/{arch}"
+err_aka_redirect = "Ожидался редирект от aka.ms, получен статус {status}"
+err_aka_location = "В ответе aka.ms отсутствует заголовок Location"
+err_aka_version = "Не удалось извлечь версию .NET из Location: {location}"
+err_github_redirect = "Ожидался редирект от GitHub, получен статус {status}"
+err_github_location = "В ответе GitHub отсутствует заголовок Location"
+err_github_tag = "Не удалось извлечь тег из Location: {location}"
+err_prune_failed = "Не удалось удалить старую версию {path}: {err}"
+err_path_exists_not_symlink = "{path} уже существует как обычная папка/файл — удали или перенеси ее в {target}"
+err_symlink_create = "Не удалось создать symlink {path}: {err}"
+err_symlink_remove = "Не удалось удалить symlink {path}: {err}"
+err_mklink_spawn = "Не удалось запустить mklink: {err}"
+err_mklink_failed = "mklink /J завершился с ошибкой для {path}"
+err_junction_remove = "Не удалось удалить junction {path}: {err}"
+dotnet_up_to_date = ".NET уже актуален ({version})"
+dotnet_updated = "Обновлен .NET: {prev} -> {version}"
+dotnet_installed = "Установлен .NET: {version}"
+dotnet_downgrade_unavailable = "Откат недоступен: обновлений .NET еще не было"
+dotnet_already_active = "Версия .NET {version} уже активна"
+dotnet_downgraded = "Откат .NET: {from} -> {to} ({source})"
+lampac_up_to_date = "Lampac уже актуален ({version})"
+lampac_updated = "Обновлен Lampac: {prev} -> {version}"
+lampac_installed = "Установлен Lampac: {version}"
+lampac_downgrade_unavailable = "Откат недоступен: обновлений Lampac еще не было"
+lampac_already_active = "Версия {version} уже активна"
+lampac_downgraded = "Откат Lampac: {from} -> {to} ({source})"
+source_redownloaded = "скачано заново"
+source_local = "из локальной папки"
+
+[backend.runtime.removed_old]
+one = "удалена старая версия: {list}"
+few = "удалены {count} старые версии: {list}"
+many = "удалены {count} старых версий: {list}"
+other = "удалены {count} старых версий: {list}"
+
+[backend.server]
+err_already_running = "Lampac уже запущен"
+err_dotnet_not_installed = "Установите .NET (кнопка «Обновить»)"
+err_lampac_not_installed = "Установите Lampac (кнопка «Обновить»)"
+err_dotnet_missing = "Не найден dotnet: {path}"
+err_core_dll_missing = "Не найден Core.dll в {path}"
+err_dotnet_spawn = "Не удалось запустить dotnet: {err}"
+log_job_warn = "[warn] Win32 Job Object: {warn}"
+log_ready = "[server] готов ({base_url})"
+log_health_error = "[server] ошибка health-check: {err}"
+log_timeout = "[server] не ответил на {base_url}/version?type=hash за 15с"
+status_starting = "Запускается Lampac {lampac} на .NET {dotnet} (PID {pid})"
+status_stopped = "Lampac остановлен"
+status_not_running = "Lampac не запущен"
+
+[backend.tmdb]
+err_no_connection = "Нет связи с {base_url}/version?type=hash: {err}"
+err_not_ready_timeout = "Lampac не ответил на {base_url}/version?type=hash за 15с: {err}"
+err_load_app_js = "Не удалось загрузить {url}: {err}"
+err_app_js_status = "Ошибка при загрузке {url}: {err}"
+err_api_key_missing = "TMDB API ключ не найден в app.min.js"
+section_now_playing = "В КИНО"
+section_trending = "В ТРЕНДЕ"
+section_popular_movies = "ПОПУЛЯРНЫЕ ФИЛЬМЫ"
+section_popular_tv = "ПОПУЛЯРНЫЕ СЕРИАЛЫ"
+err_unsupported_media_type = "Неподдерживаемый тип контента: {media_type}"
+ctx_details = "деталей {media_type}/{id}"
+ctx_person = "персоны #{id}"
+err_empty_query = "Введи текст для поиска"
+ctx_search = "поиска TMDB"
+ctx_collection = "коллекции #{collection_id}"
+err_request = "Запрос {ctx}: {err}"
+err_response = "Ответ {ctx}: {err}"
+err_json = "JSON {ctx}: {err}"
+
+[backend.video]
+err_empty_response = "Пустой ответ от Lampac"
+err_invalid_json = "Некорректный JSON: {err}"
+err_fetch_balancers = "Не удалось получить список источников (/lite/events): {err}"
+err_accsdb = "Lampac требует авторизацию (accsdb)"
+err_events_format = "Неожиданный формат ответа /lite/events"
+err_resolve_stream = "Не удалось получить поток: {err}"
+err_no_stream_link = "Балансер не вернул ссылку на видеопоток"
+err_load_voice = "Не удалось загрузить озвучку: {err}"
+err_no_voice_streams = "В выбранной озвучке нет доступных потоков"
+err_unknown_method = "Неизвестный метод воспроизведения: {method}"
+
+[backend.sync]
+err_storage_get = "Storage get: {err}"
+err_storage_get_http = "Storage get HTTP: {err}"
+err_storage_get_json = "Storage get JSON: {err}"
+err_storage_set = "Storage set: {err}"
+err_storage_set_http = "Storage set HTTP: {err}"
+err_storage_set_json = "Storage set JSON: {err}"
+err_storage_set_rejected = "Lampac storage/set вернул ошибку: {body}"
+err_timecode_all = "TimeCode all: {err}"
+err_timecode_all_http = "TimeCode all HTTP: {err}"
+err_timecode_all_json = "TimeCode all JSON: {err}"
+err_timecode_add = "TimeCode add: {err}"
+err_timecode_add_http = "TimeCode add HTTP: {err}"
+err_not_found_in_viewed = "Тайтл не найден в списке Просмотрено"
+
+[backend.config]
+err_read_init_conf = "Не удалось прочитать {path}: {err}"
+err_comments_unsupported = "Комментарии ({kind}) не поддерживаются в init.conf — строка {line}, столбец {col}"
+err_invalid_json = "Невалидный JSON (строка {line}, столбец {col}): {err}"
+err_root_object = "Корнем init.conf должен быть JSON-объект { ... }"
+err_create_dir = "Не удалось создать папку {path}: {err}"
+err_create_temp_file = "Не удалось создать временный файл {path}: {err}"
+err_write_temp_file = "Ошибка записи во временный файл: {err}"
+err_sync_temp_file = "Ошибка sync_all временного файла: {err}"
+err_copy_from_os_tmp = "Ошибка переноса из tmp ОС: {err}"
+err_open_temp_file = "Ошибка открытия временного файла: {err}"
+err_sync_staged_file = "Ошибка sync_all staged-файла: {err}"
+err_atomic_replace = "Ошибка атомарной замены {path}: {err}"
+err_move_temp_file = "Ошибка перемещения временного файла: {err}"
+err_remove_link = "Не удалось удалить ссылку {path}: {err}"
+err_read_path = "Не удалось прочитать {path}: {err}"
+err_read_entry = "Ошибка чтения записи в {path}: {err}"
+err_file_type = "Ошибка типа файла {path}: {err}"
+err_remove_dir = "Не удалось удалить папку {path}: {err}"
+err_remove_file = "Не удалось удалить файл {path}: {err}"
+cleared_cache = "Очищен data/cache (удалено элементов: {count})"
+cleared_database = "Очищен data/database (удалено элементов: {count})"
+data_empty = "Папка data/ пуста"
+err_remove_path = "Не удалось удалить {path}: {err}"
+cleared_all = "Папка data/ полностью очищена (удалено элементов: {count})"
+err_unknown_scope = "Неизвестная область очистки: {scope}"
+
+[backend.updater]
+err_create_temp_dir = "Не удалось создать временную папку: {err}"
+err_repo_not_set = "В Cargo.toml не задано поле repository = \"https://github.com/owner/repo\""
+err_unsupported_repo_url = "Неподдерживаемый URL репозитория (ожидается GitHub): {url}"
+err_invalid_repo_path = "Некорректный путь GitHub-репозитория в Cargo.toml: {url}"
+err_create_http_client = "Не удалось создать HTTP-клиент: {err}"
+err_create_download_client = "Не удалось создать HTTP-клиент загрузки: {err}"
+err_no_releases = "В репозитории пока нет опубликованных релизов"
+err_extract_tag = "Не удалось извлечь тег релиза из заголовка Location: {location}"
+err_fetch_latest = "Запрос последнего релиза GitHub: {err}"
+err_missing_location = "GitHub вернул редирект без заголовка Location"
+err_repo_not_found = "Репозиторий или релизы не найдены (HTTP 404)"
+err_unexpected_github_status = "Неожиданный ответ GitHub при проверке релиза: HTTP {status}"
+err_unsupported_platform = "Автообновление поддерживается только на Linux и Windows"
+err_download_archive = "Не удалось скачать архив: {err}"
+err_archive_http_status = "Ошибка скачивания архива: {err}"
+err_create_temp_archive = "Не удалось создать временный архив: {err}"
+err_archive_chunk = "Обрыв загрузки архива: {err}"
+err_write_archive = "Ошибка записи архива: {err}"
+err_flush_archive = "Ошибка сброса буфера архива: {err}"
+err_open_archive = "Не удалось открыть архив: {err}"
+err_read_targz = "Ошибка чтения tar.gz: {err}"
+err_corrupt_targz_entry = "Поврежденная запись в tar.gz: {err}"
+err_invalid_targz_path = "Некорректный путь в tar.gz: {err}"
+err_create_temp_binary = "Не удалось создать временный бинарник: {err}"
+err_extract_binary = "Ошибка распаковки бинарника: {err}"
+err_sync_binary = "Ошибка записи на диск: {err}"
+err_binary_not_found = "В архиве не найден файл {name}"
+err_extract_temp_dir = "Не удалось определить временную папку распаковки"
+err_create_extract_dir = "Не удалось создать папку распаковки: {err}"
+err_read_zip = "Ошибка чтения zip: {err}"
+err_extract_zip = "Ошибка распаковки zip: {err}"
+err_move_binary = "Не удалось переместить распакованный бинарник: {err}"
+err_latest_unknown = "Не удалось определить последнюю версию"
+err_download_url_missing = "Не найдена ссылка для скачивания релиза"
+err_extract_task = "Ошибка задачи распаковки: {err}"
+err_extracted_binary_meta = "Распакованный бинарник недоступен: {err}"
+err_extracted_binary_empty = "Распакованный бинарник пуст"
+err_current_exe_dir = "Не удалось определить директорию текущего бинарника"
+err_copy_new_binary = "Не удалось скопировать новый бинарник в {dir}: {err}"
+err_set_exec_permissions = "Не удалось выставить права +x: {err}"
+err_rename_current_exe = "Не удалось переименовать текущий exe: {err}"
+err_replace_exe = "Не удалось подменить exe новым файлом: {err}"
+err_rename_binary = "Не удалось заменить бинарник: {err}"
+err_current_exe_path = "Не удалось определить путь к текущему бинарнику: {err}"
+err_spawn_restarted = "Не удалось запустить обновленный бинарник: {err}"
+
+[backend.vlc]
+err_custom_path_missing = "Указанный файл VLC не найден: {path}"
+err_not_found = "VLC не найден в системе. Установите VLC или укажите путь к нему."
+err_pick_free_port = "Не удалось подобрать свободный порт для VLC HTTP: {err}"
+err_get_port = "Не удалось получить порт VLC HTTP: {err}"
+err_empty_stream_url = "Пустая ссылка на видеопоток"
+err_spawn = "Не удалось запустить VLC ({path}): {err}"
+
+[util.media]
+seasons_short = "{count} сез."
+episodes_short = "{count} эп."
+minutes_approx = "~{count} мин"
+minutes_short = "{count} мин"
+duration_hm = "{hours}ч {minutes}м ({total} мин)"
+next_episode = "Далее {tag}"
+
+[component.placeholder]
+no_photo = "NO PHOTO"
+no_cover = "NO COVER"
+
+[component.video_tab]
+voice_unavailable_switched = "Озвучка «{saved}» недоступна — выбрана «{selected}»"
+voice_unavailable_saved = "Сохраненная озвучка «{saved}» недоступна для этого эпизода"
+stopped_at_but_available = "Остановились на S{season}E{episode}, но сейчас доступно до E{max_episode}"
+meta = "BALANCERS: {balancers} · VOICES: {voices} · SOURCES: {sources}"
+server_not_running = "Сервер Lampac не запущен."
+polling_sources = "Опрос источников..."
+no_sources_found = "Источники не найдены (проверено балансеров: {count})."
+err_load_video = "Ошибка загрузки видео: {err}"
+
+[component.player]
+hints = "F экран · ←/→ перемотка · ↑/↓ звук · ESC выход"
+err_artplayer_missing = "Не загружен frontend/js/vendor/artplayer.min.js"
+foot_meta = "КАЧЕСТВО: {quality} · {hints}"
+switching_quality = "Переключаю на {label}..."
+err_switch_quality = "Не удалось переключить качество: {err}"
+next_episode = "След. {episode} ⏭"
+loading_season = "Загрузка {season}..."
+searching_season_sources = "Ищу источники для сезона {season}..."
+err_no_season_sources = "Источники для сезона {season} не найдены."
+err_no_source_next = "Не найден источник для {tag}. Выбери вручную на вкладке VIDEO."
+err_next_episode = "Не удалось переключиться на следующую серию: {err}"
+err_no_video_frame = "Нет картинки (кодек HEVC/H.265 или DMA-BUF в WebKitGTK). Попробуй VLC, другое качество или источник."
+err_media_playback = "Плеер не смог воспроизвести поток (MediaError {code}). Попробуй открыть в VLC или выбрать другой источник."
+status_resolving = "Получаю ссылку на поток..."
+err_start_stream = "Не удалось запустить поток: {err}"
+
+[component.player.vlc]
+starting = "Запускаю VLC..."
+state_paused = "пауза"
+state_playing = "идет"
+status_progress = "VLC ({state}): {clock}"
+status_closed = "VLC закрыт"
+status_closed_at = "VLC закрыт ({clock})"
+started = "VLC запущен — прогресс синхронизируется автоматически."
+err_start = "Не удалось запустить VLC: {err}"
+switching_episode = "Переключаю серию в VLC..."
+
+[component.player.engines]
+label_auto = "AUTO"
+label_max = "MAX"
+err_http_status = "Источник вернул HTTP {status}. Попробуй другой источник."
+err_html_response = "Источник вернул HTML вместо видео ({content_type}). Попробуй другой источник."
+err_dash_missing = "Не загружен frontend/js/vendor/dash.all.min.js — MPEG-DASH поток не может воспроизвестись."
+err_hls_missing = "Не загружен frontend/js/vendor/hls.min.js — HLS-поток не может воспроизвестись."
+err_stream_fallback = "ошибка потока"
+err_dash = "Ошибка DASH ({err}). Попробуй другой источник."
+err_hls = "Ошибка HLS ({type}: {details})"
+err_hls_http = "Ошибка HLS HTTP {status} ({type}: {details})"
+
+[component.player.subtitles]
+off = "Выкл"
+hls_track = "HLS #{index}"
+dash_track = "DASH #{index}"
+label_sub = "SUB"
+label_sub_on = "SUB: ON"
+
+[page.root.tabs]
+feed = "Лента"
+watching = "Смотрю"
+later = "Потом"
+viewed = "Просмотрено"
+with_count = "{label} ({count})"
+
+[page.root.actions]
+refresh = "Обновить"
+
+[page.root.card]
+in_progress = "В процессе"
+remove_short_title = "Убрать"
+return_text = "↶ Вернуть"
+return_title = "Вернуть в «Смотрю»"
+remove_viewed_title = "Убрать из просмотренных"
+delete_text = "✕ Удалить"
+delete_title = "Удалить из «Потом»"
+
+[page.root.feed]
+section_error = "ERROR: {err}"
+
+[page.root.empty]
+watching = "Список «Смотрю сейчас» пуст."
+viewed = "Список «Просмотрено» пуст."
+later = "Список «Потом» пуст."
+
+[page.root.busy]
+watching = "Загрузка списка просмотров..."
+viewed = "Загрузка просмотренного..."
+later = "Загрузка списка «Потом»..."
+
+[page.root.status]
+server_not_ready = "Сервер Lampac не готов."
+feed_loading = "Загрузка каталога из TMDB/CUB..."
+err_load_feed = "Не удалось загрузить каталог: {err}"
+err_load_list = "Не удалось загрузить список: {err}"
+server_starting = "Запуск сервера..."
+server_stopped = "Сервер остановлен."
+
+[page.search]
+heading = "Поиск"
+load_more = "Загрузить еще"
+empty = "Ничего не найдено."
+heading_upper = "ПОИСК"
+prompt = "Введи запрос в строку поиска (или u: имя актера)"
+empty_query = "Пустой поисковый запрос."
+searching = "Поиск «{query}»..."
+mode_person = "ЛЮДИ"
+mode_titles = "ТАЙТЛЫ"
+heading_result = "ПОИСК // {mode}: {query}"
+meta = "НАЙДЕНО: {total} · СТРАНИЦ {page}/{pages}"
+err_search = "Ошибка поиска: {err}"
+
+[page.title]
+cast_title = "Актеры"
+
+[page.title.tabs]
+info = "Информация"
+video = "Видео"
+
+[page.title.specs]
+year = "Год"
+type = "Тип"
+runtime = "Время"
+status = "Статус"
+genre = "Жанр"
+country = "Страна"
+director = "Режиссер"
+
+[page.title.series]
+label = "Из серии"
+
+[page.title.video]
+refresh = "Обновить источники"
+seasons = "Сезоны"
+episodes = "Эпизоды // Серии"
+voices = "Озвучка"
+sources = "Источник // Качество"
+
+[page.title.player]
+title = "PLAYER // VIDEO"
+vlc = "VLC ↗"
+next_title = "Следующая серия (Shift+N)"
+next = "След."
+esc_exit = "ESC для выхода"
+
+[page.title.actions]
+add = "+ Добавить"
+remove_watching_title = "Убрать из «Смотрю»"
+added = "− Добавлено"
+remove_later_title = "Удалить из «Потом»"
+add_later_title = "Добавить в «Потом»"
+resume = "Продолжить"
+status_viewed = "Статус: Просмотрено ✓"
+
+[page.title.meta]
+type_series = "SERIES"
+type_movie = "MOVIE"
+directors_tv = "СОЗДАТЕЛИ"
+directors_movie = "РЕЖИССЕР(Ы)"
+no_overview = "Описание отсутствует."
+
+[page.title.status]
+err_invalid_route = "Некорректный адрес страницы."
+loading_details = "Загрузка информации о тайтле..."
+err_load_details = "Не удалось загрузить информацию: {err}"
+
+[page.person]
+no_biography = "Биография отсутствует."
+
+[page.person.specs]
+profile = "Профиль"
+birthday = "День рождения"
+deathday = "День смерти"
+birthplace = "Место рождения"
+credits = "Работы"
+
+[page.person.tabs]
+cast = "Актер"
+crew = "Съемочная группа"
+cast_count = "Актер ({count})"
+crew_count = "Съемочная группа ({count})"
+
+[page.person.sort]
+popularity = "Популярные"
+new = "Новые"
+
+[page.person.credits]
+empty = "Работ по выбранному фильтру нет."
+summary = "Актер: {cast} · Съемочная группа: {crew}"
+
+[page.person.status]
+err_invalid_id = "Некорректный ID персоны."
+loading = "Загрузка информации о персоне..."
+err_load = "Не удалось загрузить данные персоны: {err}"
+
+[page.config]
+title = "Конфиг // init.conf"
+btn_format = "Форматировать"
+btn_reload = "Перечитать"
+btn_save = "Сохранить и перезапустить"
+editor_aria = "Редактор init.conf"
+data_title = "DATA // ХРАНИЛИЩЕ LAMPAC"
+cache_title = "Кэш (data/cache)"
+cache_desc = "Временные ответы TMDB и балансеров. Безопасно очищать — восстановится сам."
+btn_clear_cache = "Очистить cache"
+db_title = "База данных (data/database)"
+db_desc = "Тайминги TimeCode, «Смотрю сейчас» и «Просмотрено»."
+btn_clear_db = "Удалить БД"
+all_title = "Все данные (data/)"
+all_desc = "Полная очистка cache, database и всех прочих файлов в data/. Конфиг init.conf не затрагивается."
+btn_clear_all = "Удалить все из data/"
+
+[page.config.units]
+b = "{value} B"
+kb = "{value} KB"
+mb = "{value} MB"
+gb = "{value} GB"
+
+[page.config.files]
+one = "{count} файл"
+few = "{count} файла"
+many = "{count} файлов"
+other = "{count} файлов"
+
+[page.config.stats]
+meta = "{dir} · {size} ({files})"
+line = "{size} · {files}"
+
+[page.config.validation]
+dirty = "JSON валиден · есть несохраненные изменения"
+ok = "JSON валиден"
+
+[page.config.scope.cache]
+title = "Очистка кэша (data/cache)"
+step1 = "Будут удалены все временные файлы из data/cache. История просмотров и тайминги не пострадают."
+step2 = "Точно очистить data/cache и перезапустить Lampac?"
+
+[page.config.scope.database]
+title = "Удаление базы данных (data/database)"
+step1 = "Будут удалены все файлы из data/database: тайминги TimeCode, «Смотрю сейчас» и «Просмотрено»."
+step2 = "Подтвердите удаление data/database. Вся история просмотров и тайминги будут потеряны."
+
+[page.config.scope.all]
+title = "Полная очистка data/"
+step1 = "Будут удалены все данные из data/ (включая cache и database). Ваш config/init.conf останется нетронутым."
+step2 = "Подтвердите полное удаление содержимого data/. Восстановить данные будет невозможно."
+
+[page.config.confirm]
+delete_title = "Подтверждение удаления"
+note = "Сервер Lampac будет остановлен, данные удалены, после чего сервер запустится снова."
+next = "Продолжить →"
+final_title = "Финальное подтверждение"
+irreversible = "Это действие необратимо."
+exec = "Да, удалить навсегда"
+step2 = "{title} — шаг 2 из 2"
+
+[page.config.status]
+loading = "Читаю config/init.conf..."
+saving = "Сохраняю init.conf и перезапускаю Lampac..."
+saved_ok = "Конфиг сохранен, Lampac перезапущен."
+clearing = "Останавливаю Lampac, очищаю данные и запускаю сервер..."
+
+[page.config.log]
+saved = "[config] init.conf сохранен · {msg}"
+data = "[data] {msg}"
+
+[page.config.err]
+empty_file = "Файл пуст — ожидается JSON-объект { ... }"
+comments_unsupported = "Комментарии ({kind}) не поддерживаются в init.conf — строка {line}, столбец {col}"
+root_object = "Корнем init.conf должен быть JSON-объект { ... }"
+json_syntax = "Ошибка синтаксиса JSON: {err}"
+load_config = "Не удалось загрузить init.conf: {err}"
+save_config = "Ошибка сохранения: {err}"
+read_stats = "Ошибка чтения data/: {err}"
+clear_data = "Ошибка очистки: {err}"

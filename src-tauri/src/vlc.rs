@@ -14,6 +14,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 
+use crate::i18n;
+
 // счетчик сессий и реестр активных сессий для close_vlc_session
 static SESSION_SEQ: AtomicU64 = AtomicU64::new(1);
 static ACTIVE_SESSIONS: OnceLock<Mutex<HashMap<u64, SessionControl>>> = OnceLock::new();
@@ -409,21 +411,23 @@ fn resolve_vlc(custom_path: Option<&str>) -> Result<VlcCandidate, String> {
                 source: "custom",
             });
         }
-        return Err(format!("Указанный файл VLC не найден: {raw}"));
+        return Err(i18n::tf(
+            "backend.vlc.err_custom_path_missing",
+            &[("path", &raw)],
+        ));
     }
 
-    find_vlc().ok_or_else(|| {
-        "VLC не найден в системе. Установите VLC или укажите путь к нему.".to_string()
-    })
+    find_vlc().ok_or_else(|| i18n::t("backend.vlc.err_not_found"))
 }
 
 // подбирает свободный локальный порт: биндит 127.0.0.1:0 и сразу освобождает
 fn pick_free_port() -> Result<u16, String> {
-    let listener = TcpListener::bind("127.0.0.1:0")
-        .map_err(|e| format!("Не удалось подобрать свободный порт для VLC HTTP: {e}"))?;
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| {
+        i18n::tf("backend.vlc.err_pick_free_port", &[("err", &e)])
+    })?;
     let port = listener
         .local_addr()
-        .map_err(|e| format!("Не удалось получить порт VLC HTTP: {e}"))?
+        .map_err(|e| i18n::tf("backend.vlc.err_get_port", &[("err", &e)]))?
         .port();
     drop(listener);
     Ok(port)
@@ -499,7 +503,7 @@ pub async fn close_vlc_session(session_id: u64) -> bool {
 pub fn open_in_vlc(app: AppHandle, req: VlcOpenRequest) -> Result<VlcLaunchResult, String> {
     let url = req.url.trim();
     if url.is_empty() {
-        return Err("Пустая ссылка на видеопоток".to_string());
+        return Err(i18n::t("backend.vlc.err_empty_stream_url"));
     }
 
     let candidate = resolve_vlc(req.custom_path.as_deref())?;
@@ -577,7 +581,12 @@ pub fn open_in_vlc(app: AppHandle, req: VlcOpenRequest) -> Result<VlcLaunchResul
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("Не удалось запустить VLC ({}): {e}", candidate.display_path))?;
+        .map_err(|e| {
+            i18n::tf(
+                "backend.vlc.err_spawn",
+                &[("path", &candidate.display_path), ("err", &e)],
+            )
+        })?;
 
     let vlc_path = candidate.display_path.clone();
     #[cfg(target_os = "linux")]

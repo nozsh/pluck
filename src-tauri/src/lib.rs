@@ -2,6 +2,7 @@
 // и связывание модулей runtime, server, tmdb, sync, video, config, updater и vlc
 
 mod config;
+mod i18n;
 mod runtime;
 mod server;
 mod sync;
@@ -59,13 +60,22 @@ where
         if server_state.is_active() {
             let _ = server_state.stop(Some(&app));
             let start_msg = server_state.start(app)?;
-            msg.push_str(&format!(" | Перезапущен: {start_msg}"));
+            msg.push_str(&i18n::tf(
+                "backend.lib.restarted_suffix",
+                &[("msg", &start_msg)],
+            ));
         } else {
             runtime::sync_active_lampac_links_from_state()?;
         }
     }
 
     Ok(msg)
+}
+
+/// отдает активный словарь локализации для frontend/js/i18n.js
+#[tauri::command]
+fn get_i18n_bundle() -> i18n::I18nBundlePayload {
+    i18n::bundle_payload()
 }
 
 /// возвращает текущие версии .NET/Lampac, лимит версий, фазу сервера и версию приложения (store.js)
@@ -90,7 +100,7 @@ async fn check_updates() -> Result<FullUpdatesReport, String> {
     let runtime = runtime::check_updates().await?;
     let app = app_task
         .await
-        .map_err(|e| format!("Ошибка проверки обновления приложения: {e}"))?;
+        .map_err(|e| i18n::tf("backend.lib.err_app_check", &[("err", &e)]))?;
     Ok(FullUpdatesReport { runtime, app })
 }
 
@@ -108,9 +118,9 @@ async fn update_app(
     .await?;
 
     let Some(prepared) = prepared else {
-        return Ok(format!(
-            "Уже установлена актуальная версия {}",
-            updater::current_version()
+        return Ok(i18n::tf(
+            "backend.lib.app_up_to_date",
+            &[("version", &updater::current_version())],
         ));
     };
 
@@ -148,7 +158,10 @@ async fn update_app(
         app_exit.exit(0);
     });
 
-    Ok(format!("Обновлено до {version}, перезапуск..."))
+    Ok(i18n::tf(
+        "backend.lib.app_updated_restarting",
+        &[("version", &version)],
+    ))
 }
 
 /// отдает буфер последних логов Lampac для первичного наполнения консоли в store.js
@@ -246,7 +259,7 @@ async fn get_home_feed(
     tmdb_state: tauri::State<'_, tmdb::TmdbState>,
 ) -> Result<tmdb::HomeFeed, String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     tmdb_state.fetch_home_feed().await
 }
@@ -260,7 +273,7 @@ async fn get_media_details(
     tmdb_state: tauri::State<'_, tmdb::TmdbState>,
 ) -> Result<tmdb::MediaDetails, String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     tmdb_state.fetch_media_details(&media_type, id).await
 }
@@ -273,7 +286,7 @@ async fn get_media_collection(
     tmdb_state: tauri::State<'_, tmdb::TmdbState>,
 ) -> Result<Vec<tmdb::CollectionPart>, String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     tmdb_state.fetch_collection(collection_id).await
 }
@@ -285,7 +298,7 @@ async fn get_video_sources(
     server_state: tauri::State<'_, server::LampacState>,
 ) -> Result<video::VideoFeed, String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     video::fetch_video_sources(query).await
 }
@@ -322,7 +335,7 @@ async fn get_watching_list(
     sync_state: tauri::State<'_, sync::SyncState>,
 ) -> Result<Vec<sync::WatchingItem>, String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     sync_state.get_watching_list().await
 }
@@ -336,7 +349,7 @@ async fn get_title_sync(
     sync_state: tauri::State<'_, sync::SyncState>,
 ) -> Result<sync::TitleSyncState, String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     sync_state.get_title_sync(&media_type, id).await
 }
@@ -349,7 +362,7 @@ async fn commit_watch_progress(
     sync_state: tauri::State<'_, sync::SyncState>,
 ) -> Result<sync::TitleSyncState, String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     sync_state.commit_watch_progress(payload).await
 }
@@ -361,7 +374,7 @@ async fn get_viewed_list(
     sync_state: tauri::State<'_, sync::SyncState>,
 ) -> Result<Vec<sync::ViewedItem>, String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     sync_state.get_viewed_list().await
 }
@@ -373,7 +386,7 @@ async fn get_later_list(
     sync_state: tauri::State<'_, sync::SyncState>,
 ) -> Result<Vec<sync::LaterItem>, String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     sync_state.get_later_list().await
 }
@@ -386,7 +399,7 @@ async fn mark_title_viewed(
     sync_state: tauri::State<'_, sync::SyncState>,
 ) -> Result<(), String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     sync_state.mark_viewed(payload).await
 }
@@ -399,7 +412,7 @@ async fn add_to_later(
     sync_state: tauri::State<'_, sync::SyncState>,
 ) -> Result<(), String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     sync_state.add_later(payload).await
 }
@@ -413,7 +426,7 @@ async fn remove_from_viewed(
     sync_state: tauri::State<'_, sync::SyncState>,
 ) -> Result<(), String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     sync_state.remove_viewed(&media_type, id).await
 }
@@ -427,7 +440,7 @@ async fn remove_from_watching(
     sync_state: tauri::State<'_, sync::SyncState>,
 ) -> Result<(), String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     sync_state.remove_watching(&media_type, id).await
 }
@@ -441,7 +454,7 @@ async fn remove_from_later(
     sync_state: tauri::State<'_, sync::SyncState>,
 ) -> Result<(), String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     sync_state.remove_later(&media_type, id).await
 }
@@ -455,7 +468,7 @@ async fn return_to_watching(
     sync_state: tauri::State<'_, sync::SyncState>,
 ) -> Result<(), String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     sync_state.return_to_watching(&media_type, id).await
 }
@@ -469,7 +482,7 @@ async fn search_tmdb(
     tmdb_state: tauri::State<'_, tmdb::TmdbState>,
 ) -> Result<tmdb::SearchResponse, String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     tmdb_state.search(&query, page.unwrap_or(1)).await
 }
@@ -482,7 +495,7 @@ async fn get_person_details(
     tmdb_state: tauri::State<'_, tmdb::TmdbState>,
 ) -> Result<tmdb::PersonDetails, String> {
     if !server_state.is_active() {
-        return Err("Сервер Lampac не запущен".to_string());
+        return Err(i18n::t("backend.lib.err_server_not_running"));
     }
     tmdb_state.fetch_person_details(id).await
 }
@@ -526,7 +539,10 @@ async fn clear_lampac_data(
     server_state: tauri::State<'_, server::LampacState>,
 ) -> Result<String, String> {
     if !matches!(scope.as_str(), "cache" | "database" | "all") {
-        return Err(format!("Некорректный scope: {scope}"));
+        return Err(i18n::tf(
+            "backend.lib.err_invalid_scope",
+            &[("scope", &scope)],
+        ));
     }
 
     // сначала останавливаем сервер, чтобы он не держал файлы data/ открытыми
@@ -568,6 +584,7 @@ pub fn run() {
         })
         // регистрируем все IPC-команды, доступные фронтенду через invoke
         .invoke_handler(tauri::generate_handler![
+            get_i18n_bundle,
             get_runtime_status,
             get_server_logs,
             check_updates,

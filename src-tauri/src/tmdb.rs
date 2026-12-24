@@ -8,6 +8,7 @@ use std::error::Error;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use crate::i18n;
 use crate::runtime;
 
 const USER_AGENT: &str = "lampac-client/0.1";
@@ -120,16 +121,17 @@ impl TmdbState {
                     tokio::time::sleep(Duration::from_millis(250)).await;
                 }
                 Err(e) => {
-                    return Err(format!(
-                        "Нет связи с {base_url}/version?type=hash: {}",
-                        format_err(&e)
+                    return Err(i18n::tf(
+                        "backend.tmdb.err_no_connection",
+                        &[("base_url", &base_url), ("err", &format_err(&e))],
                     ));
                 }
             }
         }
 
-        Err(format!(
-            "Lampac не ответил на {base_url}/version?type=hash за 15с: {last_err}"
+        Err(i18n::tf(
+            "backend.tmdb.err_not_ready_timeout",
+            &[("base_url", &base_url), ("err", &last_err)],
         ))
     }
 
@@ -148,15 +150,25 @@ impl TmdbState {
             .header(reqwest::header::ACCEPT_ENCODING, "identity")
             .send()
             .await
-            .map_err(|e| format!("Не удалось загрузить {url}: {}", format_err(&e)))?
+            .map_err(|e| {
+                i18n::tf(
+                    "backend.tmdb.err_load_app_js",
+                    &[("url", &url), ("err", &format_err(&e))],
+                )
+            })?
             .error_for_status()
-            .map_err(|e| format!("Ошибка при загрузке {url}: {}", format_err(&e)))?
+            .map_err(|e| {
+                i18n::tf(
+                    "backend.tmdb.err_app_js_status",
+                    &[("url", &url), ("err", &format_err(&e))],
+                )
+            })?
             .text()
             .await
             .map_err(|e| format_err(&e))?;
 
         let key = extract_tmdb_key(&js)
-            .ok_or_else(|| "TMDB API ключ не найден в app.min.js".to_string())?;
+            .ok_or_else(|| i18n::t("backend.tmdb.err_api_key_missing"))?;
 
         if let Ok(mut guard) = self.api_key.lock() {
             *guard = Some(key.clone());
@@ -196,21 +208,31 @@ impl TmdbState {
         let (base_url, api_key) = self.ready_context().await?;
 
         // id, заголовки и эндпоинты секций ожидает frontend/js/pages/root.js
-        let defs: [(
-            &'static str,
-            &'static str,
-            &'static str,
-            Option<&'static str>,
-        ); 4] = [
-            ("now_playing", "В КИНО", "movie/now_playing", Some("movie")),
-            ("trending", "В ТРЕНДЕ", "trending/all/day", None),
+        let defs: [(&'static str, String, &'static str, Option<&'static str>); 4] = [
+            (
+                "now_playing",
+                i18n::t("backend.tmdb.section_now_playing"),
+                "movie/now_playing",
+                Some("movie"),
+            ),
+            (
+                "trending",
+                i18n::t("backend.tmdb.section_trending"),
+                "trending/all/day",
+                None,
+            ),
             (
                 "popular_movies",
-                "ПОПУЛЯРНЫЕ ФИЛЬМЫ",
+                i18n::t("backend.tmdb.section_popular_movies"),
                 "movie/popular",
                 Some("movie"),
             ),
-            ("popular_tv", "ПОПУЛЯРНЫЕ СЕРИАЛЫ", "tv/popular", Some("tv")),
+            (
+                "popular_tv",
+                i18n::t("backend.tmdb.section_popular_tv"),
+                "tv/popular",
+                Some("tv"),
+            ),
         ];
 
         let mut handles = Vec::with_capacity(defs.len());
@@ -257,13 +279,19 @@ impl TmdbState {
         id: u64,
     ) -> Result<MediaDetails, String> {
         if media_type != "movie" && media_type != "tv" {
-            return Err(format!("Неподдерживаемый тип контента: {media_type}"));
+            return Err(i18n::tf(
+                "backend.tmdb.err_unsupported_media_type",
+                &[("media_type", &media_type)],
+            ));
         }
 
         let (base_url, api_key) = self.ready_context().await?;
 
         let endpoint = format!("{media_type}/{id}");
-        let err_ctx = format!("деталей {media_type}/{id}");
+        let err_ctx = i18n::tf(
+            "backend.tmdb.ctx_details",
+            &[("media_type", &media_type), ("id", &id)],
+        );
         let raw: TmdbRawDetails = get_tmdb_json(
             &self.client,
             &base_url,
@@ -421,7 +449,7 @@ impl TmdbState {
         let (base_url, api_key) = self.ready_context().await?;
 
         let endpoint = format!("person/{id}");
-        let err_ctx = format!("персоны #{id}");
+        let err_ctx = i18n::tf("backend.tmdb.ctx_person", &[("id", &id)]);
         let raw: TmdbRawPerson = get_tmdb_json(
             &self.client,
             &base_url,
@@ -480,7 +508,7 @@ impl TmdbState {
             };
 
         if clean_query.is_empty() {
-            return Err("Введи текст для поиска".to_string());
+            return Err(i18n::t("backend.tmdb.err_empty_query"));
         }
 
         let (base_url, api_key) = self.ready_context().await?;
@@ -500,7 +528,7 @@ impl TmdbState {
             &api_key,
             endpoint,
             &extra_query,
-            "поиска TMDB",
+            &i18n::t("backend.tmdb.ctx_search"),
         )
         .await?;
 
@@ -595,7 +623,10 @@ impl TmdbState {
         collection_id: u64,
     ) -> Result<Vec<CollectionPart>, String> {
         let endpoint = format!("collection/{collection_id}");
-        let err_ctx = format!("коллекции #{collection_id}");
+        let err_ctx = i18n::tf(
+            "backend.tmdb.ctx_collection",
+            &[("collection_id", &collection_id)],
+        );
         let raw: TmdbRawCollection = self.fetch_tmdb_json(&endpoint, "", &err_ctx).await?;
 
         // части без даты выхода считаем будущими и ставим в конец списка
@@ -665,7 +696,7 @@ pub struct MediaCard {
 #[derive(Debug, Clone, Serialize)]
 pub struct MediaSection {
     pub id: &'static str,
-    pub title: &'static str,
+    pub title: String,
     pub items: Vec<MediaCard>,
     pub error: Option<String>,
 }
@@ -987,14 +1018,29 @@ async fn get_tmdb_json<T: DeserializeOwned>(
         .header(reqwest::header::ACCEPT_ENCODING, "identity")
         .send()
         .await
-        .map_err(|e| format!("Запрос {err_ctx}: {}", format_err(&e)))?
+        .map_err(|e| {
+            i18n::tf(
+                "backend.tmdb.err_request",
+                &[("ctx", &err_ctx), ("err", &format_err(&e))],
+            )
+        })?
         .error_for_status()
-        .map_err(|e| format!("Ответ {err_ctx}: {}", format_err(&e)))?
+        .map_err(|e| {
+            i18n::tf(
+                "backend.tmdb.err_response",
+                &[("ctx", &err_ctx), ("err", &format_err(&e))],
+            )
+        })?
         .text()
         .await
         .map_err(|e| format_err(&e))?;
 
-    serde_json::from_str(&body).map_err(|e| format!("JSON {err_ctx}: {e}"))
+    serde_json::from_str(&body).map_err(|e| {
+        i18n::tf(
+            "backend.tmdb.err_json",
+            &[("ctx", &err_ctx), ("err", &e)],
+        )
+    })
 }
 
 // извлекает четырехзначный год из даты формата YYYY-MM-DD, некорректная или пустая дата дает None

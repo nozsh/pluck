@@ -7,6 +7,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::i18n;
+
 // встроенный шаблон init.conf, который копируется в config/ при первом запуске
 const DEFAULT_INIT_CONF: &str = include_str!("../../configs/init.conf.default");
 
@@ -55,27 +57,36 @@ pub fn ensure_user_init_conf() -> Result<PathBuf, String> {
 /// читает init.conf для редактора на странице config.js
 pub fn read_init_conf() -> Result<String, String> {
     let path = ensure_user_init_conf()?;
-    fs::read_to_string(&path).map_err(|e| format!("Не удалось прочитать {}: {e}", path.display()))
+    fs::read_to_string(&path).map_err(|e| {
+        i18n::tf(
+            "backend.config.err_read_init_conf",
+            &[("path", &path.display()), ("err", &e)],
+        )
+    })
 }
 
 /// проверяет, что init.conf - валидный JSON-объект без комментариев; дублирует проверку в config.js
 pub fn validate_init_conf(content: &str) -> Result<(), String> {
     if let Some((kind, line, col)) = find_json_comment(content) {
-        return Err(format!(
-            "Комментарии ({kind}) не поддерживаются в init.conf — строка {line}, столбец {col}"
+        return Err(i18n::tf(
+            "backend.config.err_comments_unsupported",
+            &[("kind", &kind), ("line", &line), ("col", &col)],
         ));
     }
 
     let parsed: serde_json::Value = serde_json::from_str(content).map_err(|e| {
-        format!(
-            "Невалидный JSON (строка {}, столбец {}): {e}",
-            e.line(),
-            e.column()
+        i18n::tf(
+            "backend.config.err_invalid_json",
+            &[
+                ("line", &e.line()),
+                ("col", &e.column()),
+                ("err", &e),
+            ],
         )
     })?;
 
     if !parsed.is_object() {
-        return Err("Корнем init.conf должен быть JSON-объект { ... }".to_string());
+        return Err(i18n::t("backend.config.err_root_object"));
     }
 
     Ok(())
@@ -138,8 +149,12 @@ fn is_cross_device(err: &std::io::Error) -> bool {
 // атомарно пишет файл через временный файл в системном tmp; при EXDEV переносит через промежуточный файл рядом с целью
 fn atomic_write_via_tmp(target: &Path, content: &str) -> Result<(), String> {
     if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("Не удалось создать папку {}: {e}", parent.display()))?;
+        fs::create_dir_all(parent).map_err(|e| {
+            i18n::tf(
+                "backend.config.err_create_dir",
+                &[("path", &parent.display()), ("err", &e)],
+            )
+        })?;
     }
 
     let stamp = SystemTime::now()
@@ -151,16 +166,17 @@ fn atomic_write_via_tmp(target: &Path, content: &str) -> Result<(), String> {
 
     let write_res = (|| -> Result<(), String> {
         let mut f = fs::File::create(&os_tmp).map_err(|e| {
-            format!(
-                "Не удалось создать временный файл {}: {e}",
-                os_tmp.display()
+            i18n::tf(
+                "backend.config.err_create_temp_file",
+                &[("path", &os_tmp.display()), ("err", &e)],
             )
         })?;
-        f.write_all(content.as_bytes())
-            .map_err(|e| format!("Ошибка записи во временный файл: {e}"))?;
+        f.write_all(content.as_bytes()).map_err(|e| {
+            i18n::tf("backend.config.err_write_temp_file", &[("err", &e)])
+        })?;
         // sync_all перед rename гарантирует, что данные уже сброшены на диск
         f.sync_all()
-            .map_err(|e| format!("Ошибка sync_all временного файла: {e}"))?;
+            .map_err(|e| i18n::tf("backend.config.err_sync_temp_file", &[("err", &e)]))?;
         Ok(())
     })();
 
@@ -176,17 +192,25 @@ fn atomic_write_via_tmp(target: &Path, content: &str) -> Result<(), String> {
             let same_fs_tmp = parent.join(format!(".init.conf.{pid}.{stamp}.tmp"));
 
             let res = (|| -> Result<(), String> {
-                fs::copy(&os_tmp, &same_fs_tmp)
-                    .map_err(|e| format!("Ошибка переноса из tmp ОС: {e}"))?;
+                fs::copy(&os_tmp, &same_fs_tmp).map_err(|e| {
+                    i18n::tf("backend.config.err_copy_from_os_tmp", &[("err", &e)])
+                })?;
                 let f = fs::OpenOptions::new()
                     .write(true)
                     .open(&same_fs_tmp)
-                    .map_err(|e| format!("Ошибка открытия временного файла: {e}"))?;
-                f.sync_all()
-                    .map_err(|e| format!("Ошибка sync_all staged-файла: {e}"))?;
+                    .map_err(|e| {
+                        i18n::tf("backend.config.err_open_temp_file", &[("err", &e)])
+                    })?;
+                f.sync_all().map_err(|e| {
+                    i18n::tf("backend.config.err_sync_staged_file", &[("err", &e)])
+                })?;
                 drop(f);
-                fs::rename(&same_fs_tmp, target)
-                    .map_err(|e| format!("Ошибка атомарной замены {}: {e}", target.display()))?;
+                fs::rename(&same_fs_tmp, target).map_err(|e| {
+                    i18n::tf(
+                        "backend.config.err_atomic_replace",
+                        &[("path", &target.display()), ("err", &e)],
+                    )
+                })?;
                 Ok(())
             })();
 
@@ -198,7 +222,10 @@ fn atomic_write_via_tmp(target: &Path, content: &str) -> Result<(), String> {
         }
         Err(err) => {
             let _ = fs::remove_file(&os_tmp);
-            Err(format!("Ошибка перемещения временного файла: {err}"))
+            Err(i18n::tf(
+                "backend.config.err_move_temp_file",
+                &[("err", &err)],
+            ))
         }
     }
 }
@@ -309,7 +336,12 @@ pub fn get_data_stats() -> Result<DataStats, String> {
 fn remove_symlink(path: &Path) -> Result<(), String> {
     fs::remove_file(path)
         .or_else(|_| fs::remove_dir(path))
-        .map_err(|e| format!("Не удалось удалить ссылку {}: {e}", path.display()))
+        .map_err(|e| {
+            i18n::tf(
+                "backend.config.err_remove_link",
+                &[("path", &path.display()), ("err", &e)],
+            )
+        })
 }
 
 // удаляет содержимое папки, сохраняя саму папку; возвращает число удаленных элементов
@@ -318,24 +350,44 @@ fn empty_dir_contents(dir: &Path) -> Result<u64, String> {
         return Ok(0);
     }
     let mut removed = 0u64;
-    let entries =
-        fs::read_dir(dir).map_err(|e| format!("Не удалось прочитать {}: {e}", dir.display()))?;
+    let entries = fs::read_dir(dir).map_err(|e| {
+        i18n::tf(
+            "backend.config.err_read_path",
+            &[("path", &dir.display()), ("err", &e)],
+        )
+    })?;
 
     for entry in entries {
-        let entry = entry.map_err(|e| format!("Ошибка чтения записи в {}: {e}", dir.display()))?;
+        let entry = entry.map_err(|e| {
+            i18n::tf(
+                "backend.config.err_read_entry",
+                &[("path", &dir.display()), ("err", &e)],
+            )
+        })?;
         let path = entry.path();
-        let ft = entry
-            .file_type()
-            .map_err(|e| format!("Ошибка типа файла {}: {e}", path.display()))?;
+        let ft = entry.file_type().map_err(|e| {
+            i18n::tf(
+                "backend.config.err_file_type",
+                &[("path", &path.display()), ("err", &e)],
+            )
+        })?;
 
         if ft.is_symlink() {
             remove_symlink(&path)?;
         } else if ft.is_dir() {
-            fs::remove_dir_all(&path)
-                .map_err(|e| format!("Не удалось удалить папку {}: {e}", path.display()))?;
+            fs::remove_dir_all(&path).map_err(|e| {
+                i18n::tf(
+                    "backend.config.err_remove_dir",
+                    &[("path", &path.display()), ("err", &e)],
+                )
+            })?;
         } else {
-            fs::remove_file(&path)
-                .map_err(|e| format!("Не удалось удалить файл {}: {e}", path.display()))?;
+            fs::remove_file(&path).map_err(|e| {
+                i18n::tf(
+                    "backend.config.err_remove_file",
+                    &[("path", &path.display()), ("err", &e)],
+                )
+            })?;
         }
         removed += 1;
     }
@@ -349,27 +401,34 @@ pub fn clear_data_scope(scope: &str) -> Result<String, String> {
     match scope {
         "cache" => {
             let n = empty_dir_contents(&root.join("cache"))?;
-            Ok(format!("Очищен data/cache (удалено элементов: {n})"))
+            Ok(i18n::tf("backend.config.cleared_cache", &[("count", &n)]))
         }
         "database" => {
             let n = empty_dir_contents(&root.join("database"))?;
-            Ok(format!("Очищен data/database (удалено элементов: {n})"))
+            Ok(i18n::tf("backend.config.cleared_database", &[("count", &n)]))
         }
         "all" => {
             if !root.exists() {
-                return Ok("Папка data/ пуста".to_string());
+                return Ok(i18n::t("backend.config.data_empty"));
             }
             let mut removed = 0u64;
-            let entries = fs::read_dir(&root)
-                .map_err(|e| format!("Не удалось прочитать {}: {e}", root.display()))?;
+            let entries = fs::read_dir(&root).map_err(|e| {
+                i18n::tf(
+                    "backend.config.err_read_path",
+                    &[("path", &root.display()), ("err", &e)],
+                )
+            })?;
             for entry in entries {
                 let entry = entry.map_err(|e| e.to_string())?;
                 let path = entry.path();
                 let name = entry.file_name();
                 let name_str = name.to_string_lossy();
-                let ft = entry
-                    .file_type()
-                    .map_err(|e| format!("Ошибка типа файла {}: {e}", path.display()))?;
+                let ft = entry.file_type().map_err(|e| {
+                    i18n::tf(
+                        "backend.config.err_file_type",
+                        &[("path", &path.display()), ("err", &e)],
+                    )
+                })?;
 
                 // сами папки cache и database не удаляем, только вычищаем их содержимое
                 if (name_str == "cache" || name_str == "database") && ft.is_dir() {
@@ -378,19 +437,31 @@ pub fn clear_data_scope(scope: &str) -> Result<String, String> {
                     remove_symlink(&path)?;
                     removed += 1;
                 } else if ft.is_dir() {
-                    fs::remove_dir_all(&path)
-                        .map_err(|e| format!("Не удалось удалить {}: {e}", path.display()))?;
+                    fs::remove_dir_all(&path).map_err(|e| {
+                        i18n::tf(
+                            "backend.config.err_remove_path",
+                            &[("path", &path.display()), ("err", &e)],
+                        )
+                    })?;
                     removed += 1;
                 } else {
-                    fs::remove_file(&path)
-                        .map_err(|e| format!("Не удалось удалить {}: {e}", path.display()))?;
+                    fs::remove_file(&path).map_err(|e| {
+                        i18n::tf(
+                            "backend.config.err_remove_path",
+                            &[("path", &path.display()), ("err", &e)],
+                        )
+                    })?;
                     removed += 1;
                 }
             }
-            Ok(format!(
-                "Папка data/ полностью очищена (удалено элементов: {removed})"
+            Ok(i18n::tf(
+                "backend.config.cleared_all",
+                &[("count", &removed)],
             ))
         }
-        other => Err(format!("Неизвестная область очистки: {other}")),
+        other => Err(i18n::tf(
+            "backend.config.err_unknown_scope",
+            &[("scope", &other)],
+        )),
     }
 }
