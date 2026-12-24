@@ -1,17 +1,28 @@
 # Project Guide
 
-Desktop app built with Tauri v2: Rust backend (`src-tauri/`), vanilla JS/HTML frontend (`frontend/`), and configs (`configs/`). `landing/` is a standalone static site outside the desktop app.
+Desktop app built with Tauri v2: Rust backend (`src-tauri/`), vanilla JS/HTML frontend (`frontend/`), configs (`configs/`), and localization dictionaries (`locales/`). `landing/` is a standalone static site outside the desktop app.
 
 ## Language Scope
 
 - **English only:** `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, all files inside `.agents/` (maps, architecture notes, agent instructions), and git commit messages.
-- **Russian only:** all code comments inside `frontend/`, `landing/`, `src-tauri/`, and `configs/`.
+- **Russian only:** all code comments inside `frontend/`, `landing/`, `src-tauri/`, `configs/`, and `locales/` (comments only, not keys or string values).
 
 ## Stack and Environment Constraints
 
 - Do NOT use Node.js, npm, bundlers, or frontend frameworks. Never suggest installing npm packages and never create `package.json`.
 - Frontend: plain JS (`frontend/js/`) and HTML (`frontend/pages/`).
 - Backend: Rust + Tauri v2 (`src-tauri/src/`).
+
+## Localization (i18n)
+
+- Do NOT hardcode user-facing UI text, labels, placeholders, tooltips, error/status messages, or formatted app log strings in HTML, JS, or Rust. Store all such text in `locales/`.
+- Do NOT create new files in `locales/` unless explicitly requested; only add or edit keys in existing locale files (e.g., `locales/ru.toml`).
+- Keep TOML keys in English `snake_case`, and preserve existing string wording verbatim (including intentional English or stylized labels like `SERVER: STOPPED` or `error`) unless explicitly asked to rewrite or translate copy.
+- Usage:
+  - HTML: `data-i18n`, `data-i18n-placeholder`, `data-i18n-title`, `data-i18n-aria` (applied automatically by `frontend/js/router.js`).
+  - JS: `t(key, params)` and `tp(key, count, params)` from `frontend/js/i18n.js`.
+  - Rust: `i18n::t(key)`, `i18n::tf(key, params)`, and `i18n::tp(key, count, params)` from `src-tauri/src/i18n.rs`.
+- Do NOT localize machine identifiers (IPC command/event names, Rust enum values, `data-status`/`data-route` attributes, file paths, URLs, or raw external process logs).
 
 ## Repomix Freshness
 
@@ -71,3 +82,4 @@ Bad:
 
 - Do NOT modify runtime logic when the task is strictly about comments or documentation.
 - After editing any `.rs` file, run `cargo check` inside `src-tauri/` to verify compilation.
+- After editing any file in `locales/` or `src-tauri/src/i18n.rs`, run `cargo test i18n` inside `src-tauri/` to verify locale parsing, interpolation, and pluralization.

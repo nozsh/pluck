@@ -15,7 +15,8 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 ## Frontend
 
 - `frontend/index.html`: Single-page app shell loading global navigation, vendor player/stream libraries (ArtPlayer, hls.js, dash.js), and the client router.
-- `frontend/js/router.js`: Hash-based client router managing template loading, page lifecycles, history navigation, scroll restoration, global search, and the server status badge.
+- `frontend/js/i18n.js`: Client-side i18n loader fetching the active locale bundle via IPC, formatting interpolated and pluralized strings, and translating DOM `data-i18n*` attributes.
+- `frontend/js/router.js`: Hash-based client router managing i18n initialization, template loading and translation, page lifecycles, history navigation, scroll restoration, global search, and the server status badge.
 - `frontend/js/store.js`: Global reactive state store caching runtime status, logs, update progress, home feed, watching/viewed/later lists, and Tauri event subscriptions.
 - `frontend/js/utils/media.js`: Shared formatting and query-building utilities for clocks, durations, episode keys, sync summaries, status blocks, and video requests.
 - `frontend/js/components/photo-placeholder.js`: Shared image-fallback helpers creating and styling placeholder blocks (`NO COVER` for titles, `NO PHOTO` for people) and toggling image visibility.
@@ -43,6 +44,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `src-tauri/build.rs`: Tauri Cargo build script invoking `tauri_build::build()`.
 - `src-tauri/src/main.rs`: Desktop binary entry point delegating startup to `app_lib::run()`.
 - `src-tauri/src/lib.rs`: Tauri application setup, managed state registration, autostart/shutdown hooks, and IPC command handlers.
+- `src-tauri/src/i18n.rs`: Embedded TOML localization engine flattening locale dictionaries, handling interpolation and CLDR pluralization, and serving the active bundle to the frontend.
 - `src-tauri/src/runtime.rs`: Versioned .NET 10 and Lampac runtime manager handling update checks, downloads, extraction, downgrades, pruning, and data symlinks.
 - `src-tauri/src/server.rs`: Lampac child-process lifecycle manager handling config sync, stdout/stderr log buffering, health-check polling, and OS process cleanup.
 - `src-tauri/src/tmdb.rs`: Metadata client fetching home feeds, title details, person details, search results, and movie collections through Lampac's TMDB/CUB proxy.
@@ -54,6 +56,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 
 ## Configs
 
+- `locales/*.toml`: Localization dictionaries for UI text, formatted app logs, and backend messages shared by Rust, JavaScript, and HTML templates.
 - `configs/voices.toml`: Voice normalization rules defining noise tokens, stripped words, category aliases, studio synonyms, and balancer-based groupings.
 - `configs/init.conf.default`: Embedded default Lampac configuration template seeded to `config/init.conf` on first run, defining local listen settings, skipped modules, Chromium/online/SISI options, and TMDB proxy rules.
 - `src-tauri/Cargo.toml`: Rust crate manifest declaring package metadata, repository URL for self-updates, and cross-platform dependencies.
@@ -65,6 +68,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 
 | Command                 | JS caller(s)                                                              | Rust handler                                  |
 | ----------------------- | ------------------------------------------------------------------------- | --------------------------------------------- |
+| `get_i18n_bundle`       | `frontend/js/i18n.js`                                                     | `src-tauri/src/lib.rs::get_i18n_bundle`       |
 | `get_runtime_status`    | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_runtime_status`    |
 | `get_server_logs`       | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_server_logs`       |
 | `check_updates`         | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::check_updates`         |
