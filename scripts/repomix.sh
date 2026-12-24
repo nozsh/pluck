@@ -22,6 +22,26 @@ ignore=(
   "**/init.conf.*"
 )
 
+# Locales
+{
+  echo "<files>"
+  rg -o --no-line-number --sort path '^\s*\[\[?[^]]+\]\]?' locales -g 'ru.toml' | awk -F: '
+    {
+      path = $1
+      sub(/^[^:]*:/, "")
+      sub(/^[[:space:]]+/, "")
+      if (path != prev) {
+        if (prev != "") print "</file>"
+        print "<file path=\"" path "\">"
+        prev = path
+      }
+      if (!seen[path SUBSEP $0]++) print
+    }
+    END { if (prev != "") print "</file>" }
+  '
+  echo "</files>"
+} > repomix/locales-categories.xml
+
 # Frontend/Landing CSS "Compressed"
 ## frontend
 {
