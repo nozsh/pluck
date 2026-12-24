@@ -24,6 +24,22 @@ Desktop app built with Tauri v2: Rust backend (`src-tauri/`), vanilla JS/HTML fr
   - Rust: `i18n::t(key)`, `i18n::tf(key, params)`, and `i18n::tp(key, count, params)` from `src-tauri/src/i18n.rs`.
 - Do NOT localize machine identifiers (IPC command/event names, Rust enum values, `data-status`/`data-route` attributes, file paths, URLs, or raw external process logs).
 
+## Notifications
+
+- Always use the in-app notification engine (never native OS notifications or ad-hoc toast/alert UI). Pass pre-localized strings via `t()` / `i18n::t()`.
+- **Urgency presets:** `trivial`, `normal`, `important`, `critical` (sticky, manual close only). Cards with `actions` auto-promote below `important`.
+- **Modes:** pass a string or `{ message }` alone for a compact nameless toast (no close button, click-to-dismiss); pass any combination of `title`, `description`, `image` (`imageAlt`), `actions`, `urgency` for a full card.
+- **Deduplication & lifecycle:** omit `id` to stack independent cards; pass a fixed `id` to update an active card in place and reset its timer. Modal and fullscreen placement/transitions are handled automatically.
+- **Actions & styling:** action clicks do NOT dismiss unless `dismiss: true` / `.dismiss_on_click()`. Customize specific notifications via `variant` (`data-variant` attribute), `className`, or `vars` (`--notif-*` CSS variables).
+- **JS (`frontend/js/components/notifications.js`):**
+  - `notify(message | options)` -> returns handle `{ id, dismiss(), update(patch), setAction(index, patch) }`; also `updateNotification(id, patch)` and `dismissNotification(id)`.
+  - Action item: `{ label, onClick(handle, event), primary?, dismiss? }`.
+  - `registerNotificationAction(name, fn)` registers named frontend handlers callable from Rust buttons.
+- **Rust (`src-tauri/src/notify.rs`):**
+  - `notify::emit(&app, payload)` and `notify::dismiss(&app, id)`.
+  - Build payload with `NotificationPayload::new()` or `NotificationPayload::compact(msg)` plus `.with_id/message/title/description/image/image_alt/urgency/action/variant/class_name/var(...)` (`Urgency::Trivial | Normal | Important | Critical`).
+  - Declarative buttons: `NotificationAction::route(label, hash)`, `::command(label, cmd, args)`, `::custom(label, name, payload)` with optional `.primary()` and `.dismiss_on_click()`.
+
 ## Repomix Freshness
 
 - Before reading any snapshot in `repomix/` for the first time in a session, run `./scripts/repomix.sh`.

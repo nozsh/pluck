@@ -11,14 +11,16 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `repomix/project-context.xml` - the full project codebase (use this for end-to-end features that involve both the frontend and the backend).
 - `repomix/frontend-css-classes.xml` - CSS classes allowed in `frontend/` (shared UI CSS + app styles).
 - `repomix/landing-css-classes.xml` - CSS classes allowed in `landing/` (shared UI CSS + landing styles).
+- `repomix/locales-categories.xml` - unique TOML section headers from `locales/*`.
 
 ## Frontend
 
-- `frontend/index.html`: Single-page app shell loading global navigation, vendor player/stream libraries (ArtPlayer, hls.js, dash.js), and the client router.
+- `frontend/index.html`: Single-page app shell loading global navigation, the root notification container, vendor player/stream libraries (ArtPlayer, hls.js, dash.js), and the client router.
 - `frontend/js/i18n.js`: Client-side i18n loader fetching the active locale bundle via IPC, formatting interpolated and pluralized strings, and translating DOM `data-i18n*` attributes.
-- `frontend/js/router.js`: Hash-based client router managing i18n initialization, template loading and translation, page lifecycles, history navigation, scroll restoration, global search, and the server status badge.
+- `frontend/js/router.js`: Hash-based client router managing i18n and notification initialization, template loading and translation, page lifecycles, history navigation, scroll restoration, global search, and the server status badge.
 - `frontend/js/store.js`: Global reactive state store caching runtime status, logs, update progress, home feed, watching/viewed/later lists, and Tauri event subscriptions.
 - `frontend/js/utils/media.js`: Shared formatting and query-building utilities for clocks, durations, episode keys, sync summaries, status blocks, and video requests.
+- `frontend/js/components/notifications.js`: In-app notification engine managing compact and rich cards, urgency timers, deduplication, modal/fullscreen stack transitions, and backend event handling.
 - `frontend/js/components/photo-placeholder.js`: Shared image-fallback helpers creating and styling placeholder blocks (`NO COVER` for titles, `NO PHOTO` for people) and toggling image visibility.
 - `frontend/js/components/player.js`: Modal ArtPlayer controller coordinating stream resolution, playback events, keyboard/mouse shortcuts, fullscreen sync, episode switching, progress commits, and VLC handoff.
 - `frontend/js/components/player/engines.js`: Stream playback adapter managing MPEG-DASH, HLS, and native HTML5 video attachment on ArtPlayer, in-player quality controls, and VLC target extraction.
@@ -45,6 +47,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `src-tauri/src/main.rs`: Desktop binary entry point delegating startup to `app_lib::run()`.
 - `src-tauri/src/lib.rs`: Tauri application setup, managed state registration, autostart/shutdown hooks, and IPC command handlers.
 - `src-tauri/src/i18n.rs`: Embedded TOML localization engine flattening locale dictionaries, handling interpolation and CLDR pluralization, and serving the active bundle to the frontend.
+- `src-tauri/src/notify.rs`: Notification payload builder and `app-notify` event emitter for showing or dismissing in-app notifications from Rust.
 - `src-tauri/src/runtime.rs`: Versioned .NET 10 and Lampac runtime manager handling update checks, downloads, extraction, downgrades, pruning, and data symlinks.
 - `src-tauri/src/server.rs`: Lampac child-process lifecycle manager handling config sync, stdout/stderr log buffering, health-check polling, and OS process cleanup.
 - `src-tauri/src/tmdb.rs`: Metadata client fetching home feeds, title details, person details, search results, and movie collections through Lampac's TMDB/CUB proxy.
@@ -111,6 +114,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 
 | Event              | Rust emitter              | JS listener(s)                                |
 | ------------------ | ------------------------- | --------------------------------------------- |
+| `app-notify`       | `src-tauri/src/notify.rs` | `frontend/js/store.js`                        |
 | `lampac-log`       | `src-tauri/src/server.rs` | `frontend/js/store.js`                        |
 | `runtime-progress` | `src-tauri/src/lib.rs`    | `frontend/js/store.js`                        |
 | `server-status`    | `src-tauri/src/server.rs` | `frontend/js/store.js`                        |
