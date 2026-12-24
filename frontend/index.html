@@ -55,6 +55,15 @@
 
     <main id="view"></main>
 
+    <!-- корневой контейнер in-app уведомлений (notifications.js): переживает переходы router.js -->
+    <div
+      id="notif-stack-normal"
+      class="notif-stack notif-stack--normal"
+      role="region"
+      aria-live="polite"
+      data-i18n-aria="component.notifications.region_aria"
+    ></div>
+
     <!-- библиотеки HLS и DASH подключаются глобально до роутера: engines.js берет их из window -->
     <script src="./js/vendor/hls.min.js"></script>
     <script src="./js/vendor/dash.all.min.js"></script>

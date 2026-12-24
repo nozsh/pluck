@@ -295,6 +295,10 @@ minutes_short = "{count} мин"
 duration_hm = "{hours}ч {minutes}м ({total} мин)"
 next_episode = "Далее {tag}"
 
+[component.notifications]
+region_aria = "Уведомления"
+close_aria = "Закрыть уведомление"
+
 [component.placeholder]
 no_photo = "NO PHOTO"
 no_cover = "NO COVER"

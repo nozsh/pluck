@@ -9,6 +9,7 @@ import {
   buildVideoQuery,
   formatTitleMeta,
 } from "../utils/media.js";
+import { setNotificationFullscreen } from "./notifications.js";
 import {
   COMMIT_SEC_SAME,
   SAVE_INTERVAL_MS,
@@ -77,6 +78,7 @@ export function createPlayer({
   art.on("fullscreen", (state) => {
     if (!state) lastFullscreenExitAt = Date.now();
     syncTauriFullscreen(state);
+    setNotificationFullscreen(Boolean(state), art.template?.$player);
   });
 
   // заменяем встроенную обработку клика по видео, чтобы двойной клик не ставил паузу
@@ -504,16 +506,10 @@ export function createPlayer({
 
       if (!isValidSeq(seq)) return;
       el.btnOpenVlc?.classList.remove("bp-btn--primary");
-      setPlayerStatus(
-        "ok",
-        t("component.player.vlc.started"),
-      );
+      setPlayerStatus("ok", t("component.player.vlc.started"));
     } catch (err) {
       if (!isValidSeq(seq)) return;
-      setPlayerStatus(
-        "error",
-        t("component.player.vlc.err_start", { err }),
-      );
+      setPlayerStatus("error", t("component.player.vlc.err_start", { err }));
     } finally {
       if (!isDestroyed() && el.btnOpenVlc) {
         el.btnOpenVlc.disabled = false;
@@ -718,10 +714,7 @@ export function createPlayer({
     } catch (err) {
       if (!isValidSeq(seq)) return;
       art.loading.show = false;
-      setPlayerStatus(
-        "error",
-        t("component.player.err_next_episode", { err }),
-      );
+      setPlayerStatus("error", t("component.player.err_next_episode", { err }));
     } finally {
       switchingEpisode = false;
       if (!isDestroyed() && el.modal.open && nextEpisodeTarget) {
@@ -794,10 +787,7 @@ export function createPlayer({
       if (vlcAvailable && !engine.isDashActive()) {
         el.btnOpenVlc?.classList.add("bp-btn--primary");
       }
-      setPlayerStatus(
-        "error",
-        t("component.player.err_no_video_frame"),
-      );
+      setPlayerStatus("error", t("component.player.err_no_video_frame"));
     }
   });
 
@@ -927,6 +917,7 @@ export function createPlayer({
       art.fullscreen = false;
     } else {
       syncTauriFullscreen(false);
+      setNotificationFullscreen(false);
     }
     engine.stop();
   });
@@ -1050,10 +1041,7 @@ export function createPlayer({
     } catch (err) {
       if (!isValidSeq(seq)) return;
       art.loading.show = false;
-      setPlayerStatus(
-        "error",
-        t("component.player.err_start_stream", { err }),
-      );
+      setPlayerStatus("error", t("component.player.err_start_stream", { err }));
     }
   }
 
@@ -1073,6 +1061,7 @@ export function createPlayer({
     engine.stop();
     subtitlesCtrl.destroy();
     syncTauriFullscreen(false);
+    setNotificationFullscreen(false);
     if (el.modal.open) el.modal.close();
     art.destroy(false);
   }

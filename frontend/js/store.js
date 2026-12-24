@@ -175,6 +175,7 @@ export async function initStore() {
     emit("progress", store.progress);
   });
   await listen("server-status", () => refreshStatus());
+  await listen("app-notify", (e) => emit("notify", e.payload));
 
   await refreshStatus();
 }

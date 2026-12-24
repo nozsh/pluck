@@ -2,6 +2,7 @@
 // и восстанавливает позицию скролла; подписан на статус Lampac из store.js
 import { initStore, subscribe, store } from "./store.js";
 import { initI18n, applyI18n, t } from "./i18n.js";
+import { initNotifications } from "./components/notifications.js";
 
 const viewEl = document.getElementById("view");
 const serverBadgeEl = document.getElementById("global-server-state");
@@ -297,6 +298,7 @@ window.addEventListener("hashchange", navigate);
 initI18n()
   .then(() => {
     applyI18n(document);
+    initNotifications();
     return initStore();
   })
   .then(() => {

@@ -694,3 +694,229 @@ header.bp-topbar {
   font-size: clamp(18px, 1.9vw, 26px);
   padding: 4px 14px;
 }
+
+/* стек in-app уведомлений (notifications.js): справа снизу в обычном окне и справа сверху в fullscreen */
+.notif-stack {
+  --notif-edge-offset: 20px;
+  --notif-gap: 10px;
+  --notif-width: 360px;
+
+  position: fixed;
+  right: var(--notif-edge-offset);
+  z-index: 9999;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--notif-gap);
+  max-width: min(
+    var(--notif-width),
+    calc(100vw - var(--notif-edge-offset) * 2)
+  );
+  pointer-events: none;
+}
+
+.notif-stack[hidden] {
+  display: none;
+}
+
+.notif-stack--normal {
+  bottom: var(--notif-edge-offset);
+  flex-direction: column;
+}
+
+.notif-stack--fullscreen {
+  top: var(--notif-edge-offset);
+  flex-direction: column-reverse;
+}
+
+/* карточка на базе bp-panel; параметры вынесены в переменные для кастомных вариантов */
+.notif-card {
+  --notif-head-padding: 8px 12px;
+  --notif-body-padding: 10px 12px;
+  --notif-foot-padding: 8px 12px;
+  --notif-compact-padding: 8px 14px;
+  --notif-image-size: 52px;
+  --notif-timer-color: currentColor;
+  --notif-timer-width: 2;
+
+  width: var(--notif-width);
+  max-width: 100%;
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+
+/* компактная безымянная плашка: ширина по контенту, клик по всей плашке закрывает ее */
+.notif-card--compact {
+  width: fit-content;
+  max-width: 100%;
+  cursor: pointer;
+  user-select: none;
+}
+
+.notif-card__compact-body {
+  padding: var(--notif-compact-padding);
+}
+
+.notif-card__head {
+  padding: var(--notif-head-padding);
+  gap: 10px;
+}
+
+.notif-card__title {
+  min-width: 0;
+  word-break: break-word;
+}
+
+.notif-card.bp-panel .notif-card__body {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  padding: var(--notif-body-padding);
+}
+
+.notif-card__media {
+  width: var(--notif-image-size);
+  height: var(--notif-image-size);
+  flex: 0 0 auto;
+  overflow: hidden;
+  border: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.notif-card__media[hidden] {
+  display: none;
+}
+
+.notif-card__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.notif-card__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: center;
+}
+
+.notif-card__desc {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  opacity: 0.82;
+  word-break: break-word;
+}
+
+/* промежуточный стиль между заголовком и описанием для безымянных уведомлений */
+.notif-card__message {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.notif-card__foot {
+  padding: var(--notif-foot-padding);
+}
+
+/* внешняя обертка кнопки закрытия: сама кнопка bp-btn--sm остается нетронутой */
+.notif-card__close-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.notif-card__timer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.notif-card__timer-path {
+  fill: none;
+  stroke: var(--notif-timer-color);
+  stroke-width: var(--notif-timer-width);
+  stroke-dashoffset: 0;
+}
+
+/* анимация появления: быстрый старт и плавное замедление в конце (снизу вверх / сверху вниз) */
+.notif-stack--normal .notif-card--enter {
+  animation: notif-enter-up 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.notif-stack--fullscreen .notif-card--enter {
+  animation: notif-enter-down 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.notif-stack--normal .notif-card--exit {
+  animation: notif-exit-down 160ms ease-in both;
+  pointer-events: none;
+}
+
+.notif-stack--fullscreen .notif-card--exit {
+  animation: notif-exit-up 160ms ease-in both;
+  pointer-events: none;
+}
+
+/* легкий отклик при обновлении уже висящего уведомления с тем же id */
+.notif-card--pulse {
+  animation: notif-pulse 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes notif-enter-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes notif-enter-down {
+  from {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes notif-exit-down {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes notif-exit-up {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes notif-pulse {
+  0% {
+    transform: scale(0.985);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
