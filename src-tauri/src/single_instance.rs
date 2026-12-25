@@ -337,6 +337,13 @@ mod platform_windows {
     struct SendHandle(HANDLE);
     unsafe impl Send for SendHandle {}
 
+    impl SendHandle {
+        // принимает self по значению, чтобы замыкание захватывало обертку целиком, а не сырой HANDLE
+        fn into_raw(self) -> HANDLE {
+            self.0
+        }
+    }
+
     pub(super) enum PlatformState {
         Pending {
             pipe: SendHandle,
@@ -365,7 +372,7 @@ mod platform_windows {
             let shutdown_flag = Arc::clone(&shutdown);
 
             let join_handle = std::thread::spawn(move || {
-                let handle = pipe.0;
+                let handle = pipe.into_raw();
                 loop {
                     if shutdown_flag.load(Ordering::Acquire) {
                         break;
