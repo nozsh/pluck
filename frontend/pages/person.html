@@ -1,7 +1,13 @@
 <!-- шаблон страницы персоны: карточка с биографией и фильмография (person.js) -->
 <section class="person-page" data-page="person">
   <header class="person-page__bar bp-tabs bp-px-5" data-section="page-header">
-    <button id="btn-person-back" class="title-page__back bp-btn bp-btn--sm bp-btn--mono" type="button" data-nav="back" data-i18n="common.back"></button>
+    <button
+      id="btn-person-back"
+      class="title-page__back bp-btn bp-btn--sm bp-btn--mono"
+      type="button"
+      data-nav="back"
+      data-i18n="common.back"
+    ></button>
     <span id="person-meta-id" class="title-page__id bp-meta bp-tabular" data-role="meta" data-i18n="common.dash"></span>
   </header>
 
@@ -11,9 +17,18 @@
     <!-- карточка персоны: фото, даты жизни, место рождения и биография из get_person_details -->
     <section class="person-hero title-hero bp-frame bp-frame--crosshair bp-p-5" data-section="hero">
       <div class="person-hero__layout title-hero__layout bp-row bp-align-start bp-gap-6">
-        <div class="person-hero__photo title-hero__poster bp-frame bp-frame--flush bp-frame--brackets bp-frame--grid bp-center">
-          <img id="person-photo" class="title-hero__poster-img bp-img--cover" alt="" hidden />
-          <span id="person-photo-placeholder" class="title-hero__placeholder" hidden data-i18n="component.placeholder.no_photo"></span>
+        <div class="title-hero__aside bp-shrink-0">
+          <div class="person-hero__photo title-hero__poster bp-frame bp-frame--flush bp-frame--brackets bp-frame--grid bp-center">
+            <img id="person-photo" class="title-hero__poster-img bp-img--cover" alt="" hidden />
+            <span id="person-photo-placeholder" class="title-hero__placeholder" hidden data-i18n="component.placeholder.no_photo"></span>
+          </div>
+          <!-- кнопка под фото: копирует share-ссылку персоны (person.js) -->
+          <button
+            id="btn-person-share"
+            class="bp-btn bp-btn--sm bp-btn--block bp-mt-3"
+            type="button"
+            data-i18n="page.actions.share"
+          ></button>
         </div>
 
         <div class="person-hero__info title-hero__info bp-col bp-gap-4">
@@ -48,26 +63,70 @@
     <section class="person-credits bp-col bp-gap-4" data-section="credits">
       <header class="person-credits__bar bp-tabs">
         <nav id="person-role-tabs" class="title-tabs bp-tab-list" role="tablist">
-          <button id="person-tab-cast" class="title-tabs__btn bp-tab" type="button" role="tab" aria-selected="true" data-i18n="page.person.tabs.cast"></button>
-          <button id="person-tab-crew" class="title-tabs__btn bp-tab" type="button" role="tab" aria-selected="false" hidden data-i18n="page.person.tabs.crew"></button>
+          <button
+            id="person-tab-cast"
+            class="title-tabs__btn bp-tab"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            data-i18n="page.person.tabs.cast"
+          ></button>
+          <button
+            id="person-tab-crew"
+            class="title-tabs__btn bp-tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            hidden
+            data-i18n="page.person.tabs.crew"
+          ></button>
         </nav>
 
         <div class="bp-cluster bp-gap-4">
           <div id="person-type-filter" class="bp-cluster bp-gap-1">
-            <button type="button" class="bp-btn bp-btn--sm bp-btn--mono" data-filter="all" data-active="true" data-i18n="common.filter_all"></button>
-            <button type="button" class="bp-btn bp-btn--sm bp-btn--mono" data-filter="movie" data-active="false" data-i18n="common.filter_movie"></button>
-            <button type="button" class="bp-btn bp-btn--sm bp-btn--mono" data-filter="tv" data-active="false" data-i18n="common.filter_tv"></button>
+            <button
+              type="button"
+              class="bp-btn bp-btn--sm bp-btn--mono"
+              data-filter="all"
+              data-active="true"
+              data-i18n="common.filter_all"
+            ></button>
+            <button
+              type="button"
+              class="bp-btn bp-btn--sm bp-btn--mono"
+              data-filter="movie"
+              data-active="false"
+              data-i18n="common.filter_movie"
+            ></button>
+            <button
+              type="button"
+              class="bp-btn bp-btn--sm bp-btn--mono"
+              data-filter="tv"
+              data-active="false"
+              data-i18n="common.filter_tv"
+            ></button>
           </div>
 
           <div id="person-sort" class="bp-cluster bp-gap-1">
-            <button type="button" class="bp-btn bp-btn--sm" data-sort="popularity" data-active="true" data-i18n="page.person.sort.popularity"></button>
+            <button
+              type="button"
+              class="bp-btn bp-btn--sm"
+              data-sort="popularity"
+              data-active="true"
+              data-i18n="page.person.sort.popularity"
+            ></button>
             <button type="button" class="bp-btn bp-btn--sm" data-sort="year" data-active="false" data-i18n="page.person.sort.new"></button>
             <button type="button" class="bp-btn bp-btn--sm" data-sort="rating" data-active="false" data-i18n="common.rating"></button>
           </div>
         </div>
       </header>
 
-      <div id="person-credits-empty" class="person-credits__empty bp-hatch bp-hatch--box bp-muted" hidden data-i18n="page.person.credits.empty"></div>
+      <div
+        id="person-credits-empty"
+        class="person-credits__empty bp-hatch bp-hatch--box bp-muted"
+        hidden
+        data-i18n="page.person.credits.empty"
+      ></div>
 
       <div id="person-credits-list" class="media-list person-credits__list grid" data-role="credits"></div>
     </section>

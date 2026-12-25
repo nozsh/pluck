@@ -1,34 +1,17 @@
 // страница тайтла: загружает детали (get_media_details), коллекцию (get_media_collection) и синхронизацию (get_title_sync),
 // собирает вкладку VIDEO (video-tab.js) и модальный плеер (player.js) и показывает полосу продолжения просмотра
-import {
-  store,
-  subscribe,
-  invoke,
-  invalidateWatchingList,
-  invalidateViewedList,
-  invalidateLaterList,
-} from "../store.js";
+import { store, subscribe, invoke, invalidateWatchingList, invalidateViewedList, invalidateLaterList } from "../store.js";
 import { t } from "../i18n.js";
-import {
-  fmtDuration,
-  formatSlotSummary,
-  formatCollectionMeta,
-  setStatus,
-  buildTitleMetaPayload,
-} from "../utils/media.js";
+import { fmtDuration, formatSlotSummary, formatCollectionMeta, setStatus, buildTitleMetaPayload } from "../utils/media.js";
+import { shareEntity } from "../utils/share.js";
 import { createVideoTab } from "../components/video-tab.js";
 import { createPlayer } from "../components/player.js";
-import {
-  createPhotoPlaceholder,
-  decoratePhotoPlaceholder,
-  togglePhotoFallback,
-} from "../components/photo-placeholder.js";
+import { createPhotoPlaceholder, decoratePhotoPlaceholder, togglePhotoFallback } from "../components/photo-placeholder.js";
 
 // карточка актера со ссылкой на страницу персоны
 function createCastCard(person) {
   const article = document.createElement("article");
-  article.className =
-    "cast-card bp-frame bp-frame--flush bp-img--cover bp-frame--crosshair bp-p-2 bp-gap-2";
+  article.className = "cast-card bp-frame bp-frame--flush bp-img--cover bp-frame--crosshair bp-p-2 bp-gap-2";
   article.dataset.personId = String(person.id);
   article.setAttribute("role", "link");
   article.tabIndex = 0;
@@ -99,6 +82,7 @@ export function mount(root, params = {}) {
     poster: q("#title-poster"),
     posterPlaceholder: q("#title-poster-placeholder"),
     btnLater: q("#btn-title-later"),
+    btnShare: q("#btn-title-share"),
     seriesWrap: q("#title-series"),
     seriesList: q("#title-series-list"),
     name: q("#title-name"),
@@ -249,10 +233,7 @@ export function mount(root, params = {}) {
     }
 
     if (titleSync.watching) {
-      el.resumeText.textContent = formatSlotSummary(
-        mediaType,
-        titleSync.watching.active,
-      );
+      el.resumeText.textContent = formatSlotSummary(mediaType, titleSync.watching.active);
 
       const btnResume = document.createElement("button");
       btnResume.type = "button";
@@ -312,6 +293,12 @@ export function mount(root, params = {}) {
         invalidateWatchingList();
       }
     });
+  });
+
+  // кнопка "Поделиться": копирует ссылку на лендинг с английским tl и показывает уведомление
+  el.btnShare?.addEventListener("click", () => {
+    if (!details) return;
+    void shareEntity(details.media_type, details.id, details.en_title);
   });
 
   // получает get_title_sync и обновляет полосу, кнопку добавления и панель синхронизации видео
@@ -380,29 +367,14 @@ export function mount(root, params = {}) {
     }
 
     el.year.textContent = d.year ?? t("common.dash");
-    el.type.textContent =
-      d.media_type === "tv"
-        ? t("page.title.meta.type_series")
-        : t("page.title.meta.type_movie");
-    el.rating.textContent =
-      d.rating > 0
-        ? `★ ${d.rating.toFixed(1)} (${d.vote_count})`
-        : t("common.dash");
+    el.type.textContent = d.media_type === "tv" ? t("page.title.meta.type_series") : t("page.title.meta.type_movie");
+    el.rating.textContent = d.rating > 0 ? `★ ${d.rating.toFixed(1)} (${d.vote_count})` : t("common.dash");
     el.duration.textContent = fmtDuration(d);
     el.releaseStatus.textContent = d.status ?? t("common.dash");
-    el.genres.textContent = d.genres.length
-      ? d.genres.join(", ")
-      : t("common.dash");
-    el.countries.textContent = d.countries.length
-      ? d.countries.join(", ")
-      : t("common.dash");
-    el.directorsLabel.textContent =
-      d.media_type === "tv"
-        ? t("page.title.meta.directors_tv")
-        : t("page.title.meta.directors_movie");
-    el.directors.textContent = d.directors.length
-      ? d.directors.join(", ")
-      : t("common.dash");
+    el.genres.textContent = d.genres.length ? d.genres.join(", ") : t("common.dash");
+    el.countries.textContent = d.countries.length ? d.countries.join(", ") : t("common.dash");
+    el.directorsLabel.textContent = d.media_type === "tv" ? t("page.title.meta.directors_tv") : t("page.title.meta.directors_movie");
+    el.directors.textContent = d.directors.length ? d.directors.join(", ") : t("common.dash");
     el.overview.textContent = d.overview || t("page.title.meta.no_overview");
 
     if (d.cast.length > 0) {
@@ -494,10 +466,7 @@ export function mount(root, params = {}) {
     setStatus(el.status, "busy", t("page.title.status.loading_details"));
 
     try {
-      const [data] = await Promise.all([
-        invoke("get_media_details", { mediaType, id }),
-        fetchTitleSync(),
-      ]);
+      const [data] = await Promise.all([invoke("get_media_details", { mediaType, id }), fetchTitleSync()]);
       if (destroyed) return;
       details = data;
       setStatus(el.status, "ok", "");
@@ -509,11 +478,7 @@ export function mount(root, params = {}) {
       }
     } catch (err) {
       if (destroyed) return;
-      setStatus(
-        el.status,
-        "error",
-        t("page.title.status.err_load_details", { err }),
-      );
+      setStatus(el.status, "error", t("page.title.status.err_load_details", { err }));
     } finally {
       loadingDetails = false;
     }

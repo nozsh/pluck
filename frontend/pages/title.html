@@ -3,11 +3,33 @@
   <header class="title-page__bar bp-tabs bp-px-5" data-section="page-header">
     <!-- левая группа: возврат назад через router.js и вкладки информации/видео -->
     <div class="bp-cluster bp-gap-4">
-      <button id="btn-title-back" class="title-page__back bp-btn bp-btn--sm bp-btn--mono" type="button" data-nav="back" data-i18n="common.back"></button>
+      <button
+        id="btn-title-back"
+        class="title-page__back bp-btn bp-btn--sm bp-btn--mono"
+        type="button"
+        data-nav="back"
+        data-i18n="common.back"
+      ></button>
 
       <nav class="title-tabs bp-tab-list" data-role="tabs" role="tablist">
-        <button id="tab-info" class="title-tabs__btn bp-tab bp-upper" type="button" role="tab" data-tab="info" aria-selected="true" data-i18n="page.title.tabs.info"></button>
-        <button id="tab-video" class="title-tabs__btn bp-tab bp-upper" type="button" role="tab" data-tab="video" aria-selected="false" data-i18n="page.title.tabs.video"></button>
+        <button
+          id="tab-info"
+          class="title-tabs__btn bp-tab bp-upper"
+          type="button"
+          role="tab"
+          data-tab="info"
+          aria-selected="true"
+          data-i18n="page.title.tabs.info"
+        ></button>
+        <button
+          id="tab-video"
+          class="title-tabs__btn bp-tab bp-upper"
+          type="button"
+          role="tab"
+          data-tab="video"
+          aria-selected="false"
+          data-i18n="page.title.tabs.video"
+        ></button>
       </nav>
     </div>
 
@@ -39,7 +61,21 @@
               <span id="title-poster-placeholder" class="title-hero__placeholder" hidden data-i18n="component.placeholder.no_cover"></span>
             </div>
             <!-- кнопка под постером: добавить в "Потом" или убрать из "Потом"/"Смотрю" (renderTitleAction в title.js) -->
-            <button id="btn-title-later" class="bp-btn bp-btn--sm bp-btn--block bp-mt-3" type="button" data-i18n="page.title.actions.add"></button>
+            <div class="bp-flex bp-gap-1">
+              <button
+                id="btn-title-later"
+                class="bp-btn bp-btn--sm bp-btn--block bp-mt-3"
+                type="button"
+                data-i18n="page.title.actions.add"
+              ></button>
+              <button
+                id="btn-title-share"
+                class="bp-btn bp-btn--sm bp-btn--block bp-mt-3"
+                type="button"
+                data-i18n="page.actions.share"
+              >
+              </button>
+            </div>
             <!-- части коллекции фильма из get_media_collection (renderSeries в title.js) -->
             <div
               id="title-series"
@@ -165,7 +201,14 @@
         <div>
           <button id="btn-player-open-vlc" type="button" class="bp-btn bp-btn--sm" hidden data-i18n="page.title.player.vlc"></button>
           <button id="btn-player-jump-saved" type="button" class="bp-btn bp-btn--sm" hidden>↩ 00:00</button>
-          <button id="btn-player-next-ep" type="button" class="bp-btn bp-btn--sm" data-i18n-title="page.title.player.next_title" data-i18n="page.title.player.next" hidden></button>
+          <button
+            id="btn-player-next-ep"
+            type="button"
+            class="bp-btn bp-btn--sm"
+            data-i18n-title="page.title.player.next_title"
+            data-i18n="page.title.player.next"
+            hidden
+          ></button>
         </div>
         <span id="player-foot-meta" class="bp-muted" data-i18n="page.title.player.esc_exit"></span>
       </div>

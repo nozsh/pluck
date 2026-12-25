@@ -2,18 +2,14 @@
 // и фильмографию (cast/crew) с фильтрацией по типу и сортировкой
 import { store, subscribe, invoke } from "../store.js";
 import { t } from "../i18n.js";
-import {
-  createPhotoPlaceholder,
-  decoratePhotoPlaceholder,
-  togglePhotoFallback,
-} from "../components/photo-placeholder.js";
+import { shareEntity } from "../utils/share.js";
+import { createPhotoPlaceholder, decoratePhotoPlaceholder, togglePhotoFallback } from "../components/photo-placeholder.js";
 
 // вычисляет возраст на дату смерти или на текущую дату
 function calcAge(birthStr, deathStr = null) {
   if (!birthStr || birthStr.length < 10) return null;
   const birth = new Date(birthStr);
-  const end =
-    deathStr && deathStr.length >= 10 ? new Date(deathStr) : new Date();
+  const end = deathStr && deathStr.length >= 10 ? new Date(deathStr) : new Date();
   if (Number.isNaN(birth.getTime()) || Number.isNaN(end.getTime())) return null;
 
   let age = end.getFullYear() - birth.getFullYear();
@@ -62,12 +58,7 @@ function createCreditCard(item) {
     img.loading = "lazy";
     posterWrap.appendChild(img);
   } else {
-    posterWrap.appendChild(
-      createPhotoPlaceholder(
-        "media-card__placeholder",
-        t("component.placeholder.no_cover"),
-      ),
-    );
+    posterWrap.appendChild(createPhotoPlaceholder("media-card__placeholder", t("component.placeholder.no_cover")));
   }
   article.appendChild(posterWrap);
 
@@ -82,11 +73,7 @@ function createCreditCard(item) {
 
   const meta = document.createElement("p");
   meta.className = "media-card__meta";
-  const parts = [
-    item.year,
-    item.media_type.toUpperCase(),
-    item.rating > 0 ? `★ ${item.rating.toFixed(1)}` : null,
-  ].filter(Boolean);
+  const parts = [item.year, item.media_type.toUpperCase(), item.rating > 0 ? `★ ${item.rating.toFixed(1)}` : null].filter(Boolean);
   meta.textContent = parts.join(" · ");
   body.appendChild(meta);
 
@@ -111,6 +98,7 @@ export function mount(root, params = {}) {
     content: q("#person-content"),
     photo: q("#person-photo"),
     photoPlaceholder: q("#person-photo-placeholder"),
+    btnShare: q("#btn-person-share"),
     name: q("#person-name"),
     aka: q("#person-aka"),
     dept: q("#person-dept"),
@@ -163,10 +151,7 @@ export function mount(root, params = {}) {
     if (!person) return;
 
     const source = activeRoleTab === "crew" ? person.crew : person.cast;
-    const filtered =
-      mediaFilter === "all"
-        ? source.slice()
-        : source.filter((item) => item.media_type === mediaFilter);
+    const filtered = mediaFilter === "all" ? source.slice() : source.filter((item) => item.media_type === mediaFilter);
 
     if (sortMode === "year") {
       filtered.sort((a, b) => {
@@ -181,9 +166,7 @@ export function mount(root, params = {}) {
         return score(b) - score(a) || b.vote_count - a.vote_count;
       });
     } else {
-      filtered.sort(
-        (a, b) => b.popularity - a.popularity || b.vote_count - a.vote_count,
-      );
+      filtered.sort((a, b) => b.popularity - a.popularity || b.vote_count - a.vote_count);
     }
 
     if (filtered.length === 0) {
@@ -205,6 +188,12 @@ export function mount(root, params = {}) {
 
   el.tabCast.addEventListener("click", () => switchRoleTab("cast"));
   el.tabCrew.addEventListener("click", () => switchRoleTab("crew"));
+
+  // кнопка "Поделиться": копирует ссылку на страницу персоны через лендинг
+  el.btnShare?.addEventListener("click", () => {
+    if (!person) return;
+    void shareEntity("person", person.id, person.name);
+  });
 
   for (const btn of el.typeFilter.querySelectorAll("[data-filter]")) {
     btn.addEventListener("click", () => {
@@ -245,19 +234,13 @@ export function mount(root, params = {}) {
 
     const age = calcAge(p.birthday, p.deathday);
     if (p.birthday) {
-      el.birthday.textContent =
-        age != null && !p.deathday
-          ? `${fmtDateRu(p.birthday)} (${age})`
-          : fmtDateRu(p.birthday);
+      el.birthday.textContent = age != null && !p.deathday ? `${fmtDateRu(p.birthday)} (${age})` : fmtDateRu(p.birthday);
     } else {
       el.birthday.textContent = t("common.dash");
     }
 
     if (p.deathday) {
-      el.deathday.textContent =
-        age != null
-          ? `${fmtDateRu(p.deathday)} (${age})`
-          : fmtDateRu(p.deathday);
+      el.deathday.textContent = age != null ? `${fmtDateRu(p.deathday)} (${age})` : fmtDateRu(p.deathday);
       el.deathdayLabel.hidden = false;
       el.deathday.hidden = false;
     } else {
@@ -273,8 +256,7 @@ export function mount(root, params = {}) {
             crew: p.crew.length,
           })
         : `${p.cast.length}`;
-    el.bio.textContent =
-      p.biography || t("page.person.no_biography");
+    el.bio.textContent = p.biography || t("page.person.no_biography");
 
     el.tabCast.textContent = t("page.person.tabs.cast_count", {
       count: p.cast.length,
@@ -312,10 +294,7 @@ export function mount(root, params = {}) {
       renderPerson(data);
     } catch (err) {
       if (destroyed) return;
-      setStatus(
-        "error",
-        t("page.person.status.err_load", { err }),
-      );
+      setStatus("error", t("page.person.status.err_load", { err }));
     } finally {
       loading = false;
     }
