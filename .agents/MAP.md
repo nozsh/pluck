@@ -17,7 +17,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 
 - `frontend/index.html`: Single-page app shell loading global navigation, the root notification container, vendor player/stream libraries (ArtPlayer, hls.js, dash.js), and the client router.
 - `frontend/js/i18n.js`: Client-side i18n loader fetching the active locale bundle via IPC, formatting interpolated and pluralized strings, and translating DOM `data-i18n*` attributes.
-- `frontend/js/router.js`: Hash-based client router managing i18n and notification initialization, deep-link routing, template loading and translation, page lifecycles, history navigation, scroll restoration, global search, and the server status badge.
+- `frontend/js/router.js`: Hash-based client router managing i18n and notification initialization, deep-link routing, `data-external` link handling, template loading and translation, page lifecycles, history navigation, scroll restoration, global search, and the server status badge.
 - `frontend/js/store.js`: Global reactive state store caching runtime status, logs, update progress, home feed, watching/viewed/later lists, and Tauri event subscriptions.
 - `frontend/js/utils/media.js`: Shared formatting and query-building utilities for clocks, durations, episode keys, sync summaries, status blocks, and video requests.
 - `frontend/js/utils/share.js`: Share-link builder generating landing URLs with ASCII `tl` slugs and copying them to the clipboard with in-app notification feedback.
@@ -35,7 +35,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `frontend/js/pages/person.js`: Person detail page controller rendering biography data, the share button, and filterable, sortable filmography credits.
 - `frontend/js/pages/search.js`: Search results page controller supporting paginated title and person queries with media-type filtering.
 - `frontend/js/pages/config.js`: Lampac configuration editor and storage management controller with JSON validation, syntax highlighting, and double-confirmed data clearing.
-- `frontend/js/pages/update.js`: Runtime and app updates page controller managing .NET/Lampac updates and downgrades, Pluck self-updates, server start/stop controls, and log output.
+- `frontend/js/pages/update.js`: Runtime and app updates page controller managing .NET/Lampac updates and downgrades, Pluck self-updates, server start/stop controls, footer repo/license links, and log output.
 - `frontend/pages/root.html`: HTML template for the home feed, watching, later, and viewed tabs.
 - `frontend/pages/title.html`: HTML template for title details, video source filters, and the modal video player.
 - `frontend/pages/person.html`: HTML template for person details and filmography listings.
@@ -61,6 +61,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `src-tauri/src/updater.rs`: Self-updater for the Pluck binary checking GitHub Releases, downloading and extracting platform archives, replacing the executable, and restarting.
 - `src-tauri/src/vlc.rs`: External VLC player integration handling binary discovery, HTTP-interface launch, session tracking, progress polling, and process termination.
 - `src-tauri/src/stills.rs`: Video still persistence saving full-resolution PNG frames to `stills/` with sanitized unique filenames and opening the folder in the system file manager.
+- `src-tauri/src/external.rs`: External OS opener validating allowlisted URL schemes and opening the embedded `LICENSE` via a read-only temporary `.txt` file.
 
 ## Configs
 
@@ -117,6 +118,8 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 | `close_vlc_session`      | `frontend/js/components/player/vlc-bridge.js`                             | `src-tauri/src/vlc.rs::close_vlc_session`      |
 | `save_still`             | `frontend/js/components/player/stills.js`                                 | `src-tauri/src/stills.rs::save_still`          |
 | `open_stills_dir`        | `frontend/js/components/player/stills.js`                                 | `src-tauri/src/stills.rs::open_stills_dir`     |
+| `open_external_url`      | `frontend/js/router.js`                                                   | `src-tauri/src/external.rs::open_external_url` |
+| `open_license`           | `frontend/js/pages/update.js`                                             | `src-tauri/src/external.rs::open_license`      |
 
 ### Events (Rust -> JS)
 
