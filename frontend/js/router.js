@@ -2,7 +2,7 @@
 // восстанавливает позицию скролла и обрабатывает deep-link переходы; подписан на статус Lampac из store.js
 import { initStore, subscribe, store, invoke } from "./store.js";
 import { initI18n, applyI18n, t } from "./i18n.js";
-import { initNotifications } from "./components/notifications.js";
+import { initNotifications, notify } from "./components/notifications.js";
 
 const viewEl = document.getElementById("view");
 const serverBadgeEl = document.getElementById("global-server-state");
@@ -37,8 +37,25 @@ export function goBack() {
   }
 }
 
-// единый обработчик кнопок с data-nav="back" и data-nav="root" (возврат и сброс вкладки ленты)
+// открывает ссылку с атрибутом data-external во внешнем приложении ОС через Rust (external.rs)
+function handleExternalLink(e) {
+  const link = e.target?.closest?.("a[data-external]");
+  if (!link) return false;
+
+  e.preventDefault();
+  const rawHref = (link.getAttribute("href") || "").trim();
+  if (!rawHref || rawHref === "#") return true;
+
+  invoke("open_external_url", { url: rawHref }).catch((err) => {
+    notify(String(err));
+  });
+  return true;
+}
+
+// единый обработчик кнопок с data-nav="back", data-nav="root" и внешних ссылок data-external
 document.addEventListener("click", (e) => {
+  if (handleExternalLink(e)) return;
+
   const backBtn = e.target?.closest?.('[data-nav="back"]');
   if (backBtn) {
     e.preventDefault();
@@ -55,6 +72,12 @@ document.addEventListener("click", (e) => {
       window.location.hash = "#/";
     }
   }
+});
+
+// перехватываем среднюю кнопку мыши на data-external, чтобы WebView не открывал новое окно
+document.addEventListener("auxclick", (e) => {
+  if (e.button !== 1) return;
+  handleExternalLink(e);
 });
 
 // моментальный скролл наверх по кнопке в шапке с отменой отложенного восстановления
