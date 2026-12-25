@@ -1,16 +1,8 @@
 // страница обновлений: рантаймы .NET и Lampac (update_*, downgrade_*), самообновление Pluck (update_app),
-// управление сервером (start_lampac, stop_lampac), проверка обновлений и вывод логов
-import {
-  store,
-  subscribe,
-  invoke,
-  appendLog,
-  clearLogs,
-  clearProgress,
-  refreshStatus,
-  runCheckUpdates,
-} from "../store.js";
+// управление сервером (start_lampac, stop_lampac), проверка обновлений, вывод логов и ссылки футера (open_license)
+import { store, subscribe, invoke, appendLog, clearLogs, clearProgress, refreshStatus, runCheckUpdates } from "../store.js";
 import { t, tp } from "../i18n.js";
+import { notify } from "../components/notifications.js";
 
 // ширина ascii-прогрессбара и кадры спиннера для консоли
 const BAR_WIDTH = 28;
@@ -94,6 +86,8 @@ export function mount(root) {
     console: q("#console"),
     ttyProgress: q("#tty-progress"),
     log: q("#log"),
+    linkRepo: q("#link-app-repo"),
+    linkLicense: q("#link-app-license"),
   };
 
   let spinnerFrame = 0;
@@ -109,21 +103,19 @@ export function mount(root) {
 
     el.dotnetCurrent.textContent = s.dotnet.current ?? none;
     el.dotnetPrevious.textContent = s.dotnet.previous ?? none;
-    el.dotnetInstalled.textContent = fmtStored(
-      s.dotnet.installed,
-      s.max_versions,
-    );
+    el.dotnetInstalled.textContent = fmtStored(s.dotnet.installed, s.max_versions);
     el.btnDotnetDowngrade.disabled = !s.dotnet.previous;
 
     el.lampacCurrent.textContent = s.lampac.current ?? none;
     el.lampacPrevious.textContent = s.lampac.previous ?? none;
-    el.lampacInstalled.textContent = fmtStored(
-      s.lampac.installed,
-      s.max_versions,
-    );
+    el.lampacInstalled.textContent = fmtStored(s.lampac.installed, s.max_versions);
     el.btnLampacDowngrade.disabled = !s.lampac.previous;
 
     el.appCurrent.textContent = s.app_version ?? t("common.dash");
+
+    if (el.linkRepo && s.app_repository) {
+      el.linkRepo.setAttribute("href", s.app_repository);
+    }
   }
 
   // применяет отчет check_updates к карточкам .NET, Lampac и Pluck
@@ -144,9 +136,7 @@ export function mount(root) {
       return;
     }
 
-    const label = (
-      ev.version ? `${ev.component} ${ev.version}` : ev.component
-    ).padEnd(18);
+    const label = (ev.version ? `${ev.component} ${ev.version}` : ev.component).padEnd(18);
     spinnerFrame = (spinnerFrame + 1) % SPINNER.length;
     el.ttyProgress.hidden = false;
 
@@ -162,27 +152,21 @@ export function mount(root) {
       if (ev.total && ev.total > 0) {
         const ratio = ev.downloaded / ev.total;
         const pct = `${(ratio * 100).toFixed(1)}%`.padStart(6);
-        el.ttyProgress.textContent = t(
-          "page.update.progress.downloading_known",
-          {
-            label,
-            bar: renderBar(ratio),
-            pct,
-            downloaded: fmtBytes(ev.downloaded),
-            total: fmtBytes(ev.total),
-            speed,
-          },
-        );
+        el.ttyProgress.textContent = t("page.update.progress.downloading_known", {
+          label,
+          bar: renderBar(ratio),
+          pct,
+          downloaded: fmtBytes(ev.downloaded),
+          total: fmtBytes(ev.total),
+          speed,
+        });
       } else {
-        el.ttyProgress.textContent = t(
-          "page.update.progress.downloading_unknown",
-          {
-            label,
-            spinner: SPINNER[spinnerFrame],
-            downloaded: fmtBytes(ev.downloaded),
-            speed,
-          },
-        );
+        el.ttyProgress.textContent = t("page.update.progress.downloading_unknown", {
+          label,
+          spinner: SPINNER[spinnerFrame],
+          downloaded: fmtBytes(ev.downloaded),
+          speed,
+        });
       }
     } else if (ev.stage === "extracting") {
       el.ttyProgress.textContent = t("page.update.progress.extracting", {
@@ -239,26 +223,10 @@ export function mount(root) {
   }
 
   el.btnCheck.addEventListener("click", () => runCheckUpdates());
-  el.btnDotnetUpdate.addEventListener("click", () =>
-    runAction("dotnet", "update_dotnet", "page.update.log.starting_update"),
-  );
-  el.btnDotnetDowngrade.addEventListener("click", () =>
-    runAction(
-      "dotnet",
-      "downgrade_dotnet",
-      "page.update.log.starting_downgrade",
-    ),
-  );
-  el.btnLampacUpdate.addEventListener("click", () =>
-    runAction("lampac", "update_lampac", "page.update.log.starting_update"),
-  );
-  el.btnLampacDowngrade.addEventListener("click", () =>
-    runAction(
-      "lampac",
-      "downgrade_lampac",
-      "page.update.log.starting_downgrade",
-    ),
-  );
+  el.btnDotnetUpdate.addEventListener("click", () => runAction("dotnet", "update_dotnet", "page.update.log.starting_update"));
+  el.btnDotnetDowngrade.addEventListener("click", () => runAction("dotnet", "downgrade_dotnet", "page.update.log.starting_downgrade"));
+  el.btnLampacUpdate.addEventListener("click", () => runAction("lampac", "update_lampac", "page.update.log.starting_update"));
+  el.btnLampacDowngrade.addEventListener("click", () => runAction("lampac", "downgrade_lampac", "page.update.log.starting_downgrade"));
   // блокируем кнопку на время самообновления, чтобы не запустить процесс дважды
   el.btnAppUpdate.addEventListener("click", async () => {
     el.btnAppUpdate.disabled = true;
@@ -268,13 +236,23 @@ export function mount(root) {
       el.btnAppUpdate.disabled = false;
     }
   });
-  el.btnStart.addEventListener("click", () =>
-    runAction("server", "start_lampac", "page.update.log.server_starting"),
-  );
-  el.btnStop.addEventListener("click", () =>
-    runAction("server", "stop_lampac", "page.update.log.server_stopping"),
-  );
+  el.btnStart.addEventListener("click", () => runAction("server", "start_lampac", "page.update.log.server_starting"));
+  el.btnStop.addEventListener("click", () => runAction("server", "stop_lampac", "page.update.log.server_stopping"));
   el.btnClearLog.addEventListener("click", () => clearLogs());
+
+  // открывает вшитый файл LICENSE во внешнем текстовом редакторе через Rust (external.rs)
+  if (el.linkLicense) {
+    const openLicense = (e) => {
+      e.preventDefault();
+      invoke("open_license").catch((err) => {
+        notify(String(err));
+      });
+    };
+    el.linkLicense.addEventListener("click", openLicense);
+    el.linkLicense.addEventListener("auxclick", (e) => {
+      if (e.button === 1) openLicense(e);
+    });
+  }
 
   // подтягиваем свежий статус при каждом входе на страницу
   refreshStatus();
