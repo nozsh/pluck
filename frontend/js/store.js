@@ -157,7 +157,7 @@ export function invalidateLaterList() {
 
 let initialized = false;
 
-// поднимает буфер get_server_logs и подписывается на события Rust (lampac-log, runtime-progress, server-status)
+// поднимает буфер get_server_logs и подписывается на события Rust (lampac-log, runtime-progress, server-status, app-notify, deep-link)
 export async function initStore() {
   if (initialized) return;
   initialized = true;
@@ -176,6 +176,7 @@ export async function initStore() {
   });
   await listen("server-status", () => refreshStatus());
   await listen("app-notify", (e) => emit("notify", e.payload));
+  await listen("deep-link", (e) => emit("deep-link", e.payload));
 
   await refreshStatus();
 }

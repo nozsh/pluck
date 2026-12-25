@@ -1,6 +1,6 @@
-// hash-роутер SPA: загружает html-шаблоны и модули страниц, вызывает mount/unmount
-// и восстанавливает позицию скролла; подписан на статус Lampac из store.js
-import { initStore, subscribe, store } from "./store.js";
+// hash-роутер SPA: загружает html-шаблоны и модули страниц, вызывает mount/unmount,
+// восстанавливает позицию скролла и обрабатывает deep-link переходы; подписан на статус Lampac из store.js
+import { initStore, subscribe, store, invoke } from "./store.js";
 import { initI18n, applyI18n, t } from "./i18n.js";
 import { initNotifications } from "./components/notifications.js";
 
@@ -103,8 +103,7 @@ function restoreScrollPosition(targetY) {
   const tryScroll = () => {
     if (finished) return;
     window.scrollTo(0, targetY);
-    const maxScroll =
-      document.documentElement.scrollHeight - window.innerHeight;
+    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
     if (maxScroll >= targetY - 4 || Math.abs(window.scrollY - targetY) <= 4) {
       stop();
     }
@@ -168,6 +167,29 @@ function resolveRoute() {
   return { name: "root", params: {} };
 }
 
+// валидирует пейлоад deep-link из Rust и переводит его в hash-маршрут SPA
+function deepLinkToHash(target) {
+  if (!target || typeof target !== "object") return null;
+  const id = Number(target.id);
+  if (!Number.isSafeInteger(id) || id <= 0 || id > 9_999_999_999) return null;
+
+  if (target.kind === "movie" || target.kind === "tv") {
+    return `#/title/${target.kind}/${id}`;
+  }
+  if (target.kind === "person") {
+    return `#/person/${id}`;
+  }
+  return null;
+}
+
+// переходит по deep-link, не перезагружая уже открытую страницу
+function openDeepLink(target) {
+  const targetHash = deepLinkToHash(target);
+  if (!targetHash) return;
+  if (normalizedHash() === targetHash) return;
+  window.location.hash = targetHash;
+}
+
 // подсвечивает активный пункт навигации атрибутом aria-current
 function updateActiveNav(routeName) {
   for (const link of document.querySelectorAll("nav a[data-route]")) {
@@ -199,11 +221,7 @@ function updateGlobalServerBadge(status) {
   if (!status || !serverBadgeEl) return;
   const phase = status.server_phase;
 
-  serverBadgeEl.classList.remove(
-    "bp-status--ok",
-    "bp-status--warn",
-    "bp-status--err",
-  );
+  serverBadgeEl.classList.remove("bp-status--ok", "bp-status--warn", "bp-status--err");
 
   if (phase === "running") {
     serverBadgeEl.dataset.status = "running";
@@ -266,10 +284,7 @@ async function navigate() {
   }
 
   try {
-    const [html, mod] = await Promise.all([
-      loadTemplate(route.name),
-      import(`./pages/${route.name}.js`),
-    ]);
+    const [html, mod] = await Promise.all([loadTemplate(route.name), import(`./pages/${route.name}.js`)]);
 
     if (seq !== navSeq) return;
 
@@ -292,6 +307,7 @@ async function navigate() {
 }
 
 subscribe("status", updateGlobalServerBadge);
+subscribe("deep-link", openDeepLink);
 
 window.addEventListener("hashchange", navigate);
 
@@ -301,9 +317,23 @@ initI18n()
     initNotifications();
     return initStore();
   })
-  .then(() => {
+  .then(async () => {
     updateGlobalServerBadge(store.status);
-    if (!window.location.hash) {
+
+    let initialDeepLinkHash = null;
+    try {
+      // забираем cold-start deep-link и сообщаем Rust, что UI готов к warm-start событиям
+      const pending = await invoke("take_pending_deep_link");
+      initialDeepLinkHash = deepLinkToHash(pending);
+    } catch (_) {}
+
+    if (initialDeepLinkHash) {
+      if (normalizedHash() === initialDeepLinkHash) {
+        navigate();
+      } else {
+        window.location.hash = initialDeepLinkHash;
+      }
+    } else if (!window.location.hash) {
       window.location.hash = "#/";
     } else {
       navigate();
