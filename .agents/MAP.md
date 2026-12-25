@@ -45,11 +45,12 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 
 - `src-tauri/build.rs`: Tauri Cargo build script invoking `tauri_build::build()`.
 - `src-tauri/src/main.rs`: Desktop binary entry point delegating startup to `app_lib::run()`.
-- `src-tauri/src/lib.rs`: Tauri application setup, managed state registration, autostart/shutdown hooks, and IPC command handlers.
+- `src-tauri/src/lib.rs`: Tauri application setup, single-instance guard wiring, managed state registration, autostart/shutdown hooks, and IPC command handlers.
 - `src-tauri/src/i18n.rs`: Embedded TOML localization engine flattening locale dictionaries, handling interpolation and CLDR pluralization, and serving the active bundle to the frontend.
 - `src-tauri/src/notify.rs`: Notification payload builder and `app-notify` event emitter for showing or dismissing in-app notifications from Rust.
 - `src-tauri/src/runtime.rs`: Versioned .NET 10 and Lampac runtime manager handling update checks, downloads, extraction, downgrades, pruning, and data symlinks.
 - `src-tauri/src/server.rs`: Lampac child-process lifecycle manager handling config sync, stdout/stderr log buffering, health-check polling, and OS process cleanup.
+- `src-tauri/src/single_instance.rs`: Cross-platform single-instance lock and activation relay using a Unix socket with flock on Linux and a Named Pipe on Windows.
 - `src-tauri/src/tmdb.rs`: Metadata client fetching home feeds, title details, person details, search results, and movie collections through Lampac's TMDB/CUB proxy.
 - `src-tauri/src/video.rs`: Video source aggregator querying Lampac balancers, normalizing voice names, resolving and probing streams, and converting subtitles to WebVTT.
 - `src-tauri/src/sync.rs`: Watch-state synchronization client reading and persisting timecodes plus watching, later, and viewed items via Lampac's storage and timecode APIs.
