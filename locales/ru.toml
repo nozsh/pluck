@@ -19,6 +19,8 @@ back = "← Назад"
 rating = "Рейтинг"
 cancel = "Отмена"
 close = "Закрыть"
+copied = "Скопировано!"
+copy_failed = "Не удалось скопировать."
 
 [topbar]
 nav_aria = "Навигация"
@@ -287,6 +289,9 @@ err_get_port = "Не удалось получить порт VLC HTTP: {err}"
 err_empty_stream_url = "Пустая ссылка на видеопоток"
 err_spawn = "Не удалось запустить VLC ({path}): {err}"
 
+[backend.deep_link]
+err_invalid = "Некорректная ссылка Pluck"
+
 [util.media]
 seasons_short = "{count} сез."
 episodes_short = "{count} эп."
@@ -449,12 +454,15 @@ esc_exit = "ESC для выхода"
 
 [page.title.actions]
 add = "+ Добавить"
-remove_watching_title = "Убрать из «Смотрю»"
-added = "− Добавлено"
-remove_later_title = "Удалить из «Потом»"
 add_later_title = "Добавить в «Потом»"
+added = "− Добавлено"
+remove_watching_title = "Убрать из «Смотрю»"
+remove_later_title = "Удалить из «Потом»"
 resume = "Продолжить"
 status_viewed = "Статус: Просмотрено ✓"
+
+[page.actions]
+share = "Поделиться"
 
 [page.title.meta]
 type_series = "SERIES"
