@@ -1,8 +1,9 @@
 // сборка Tauri-приложения Pluck: регистрация общего состояния, IPC-команд для фронтенда (frontend/js)
-// и связывание модулей runtime, server, single_instance, deep_link, tmdb, sync, video, config, updater и vlc
+// и связывание модулей runtime, server, single_instance, deep_link, tmdb, sync, video, config, updater, vlc, stills и external
 
 mod config;
 mod deep_link;
+mod external;
 mod i18n;
 mod notify;
 mod runtime;
@@ -26,6 +27,7 @@ struct RuntimeStatus {
     max_versions: usize,
     server_phase: server::ServerPhase,
     app_version: String,
+    app_repository: String,
 }
 
 // объединенный ответ check_updates: обновления .NET/Lampac (runtime.rs) и самого приложения (updater.rs)
@@ -109,7 +111,7 @@ fn take_pending_deep_link(
     state.take_pending(&app)
 }
 
-/// возвращает текущие версии .NET/Lampac, лимит версий, фазу сервера и версию приложения (store.js)
+/// возвращает текущие версии .NET/Lampac, лимит версий, фазу сервера, версию и репозиторий приложения (store.js)
 #[tauri::command]
 fn get_runtime_status(
     state: tauri::State<'_, server::LampacState>,
@@ -121,6 +123,7 @@ fn get_runtime_status(
         max_versions: runtime::MAX_STORED_VERSIONS,
         server_phase: state.phase(),
         app_version: updater::current_version().to_string(),
+        app_repository: updater::repository_url().to_string(),
     })
 }
 
@@ -689,6 +692,8 @@ pub fn run() {
             vlc::close_vlc_session,
             stills::save_still,
             stills::open_stills_dir,
+            external::open_external_url,
+            external::open_license,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

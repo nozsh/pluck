@@ -97,6 +97,11 @@ pub fn current_version() -> &'static str {
     normalize_version(PKG_VERSION)
 }
 
+/// URL репозитория приложения из Cargo.toml
+pub fn repository_url() -> &'static str {
+    PKG_REPOSITORY.trim()
+}
+
 /// событие стадии installing, которое update_app отправляет перед подменой бинарника
 pub fn installing_progress(version: &str) -> UpdateProgress {
     UpdateProgress {
