@@ -23,9 +23,10 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `frontend/js/utils/share.js`: Share-link builder generating landing URLs with ASCII `tl` slugs and copying them to the clipboard with in-app notification feedback.
 - `frontend/js/components/notifications.js`: In-app notification engine managing compact and rich cards, urgency timers, deduplication, modal/fullscreen stack transitions, and backend event handling.
 - `frontend/js/components/photo-placeholder.js`: Shared image-fallback helpers creating and styling placeholder blocks (`NO COVER` for titles, `NO PHOTO` for people) and toggling image visibility.
-- `frontend/js/components/player.js`: Modal ArtPlayer controller coordinating stream resolution, playback events, keyboard/mouse shortcuts, fullscreen sync, episode switching, progress commits, and VLC handoff.
+- `frontend/js/components/player.js`: Modal ArtPlayer controller coordinating stream resolution, playback events, keyboard/mouse shortcuts, fullscreen sync, episode switching, progress commits, still capture, and VLC handoff.
 - `frontend/js/components/player/engines.js`: Stream playback adapter managing MPEG-DASH, HLS, and native HTML5 video attachment on ArtPlayer, in-player quality controls, and VLC target extraction.
 - `frontend/js/components/player/progress.js`: Watch-progress tracking module handling playback session state, completion thresholds, saved timecodes, and sync commits.
+- `frontend/js/components/player/stills.js`: Frame-capture controller mounting the in-player still button, capturing native-resolution PNG frames with CORS fallback, invoking Rust persistence, and showing preview notifications with a reveal action.
 - `frontend/js/components/player/subtitles.js`: Subtitle controller managing external WebVTT fetching, in-player external/HLS/DASH track switching, and the custom cue overlay.
 - `frontend/js/components/player/vlc-bridge.js`: Frontend bridge for querying VLC availability, managing external VLC sessions, and syncing VLC progress and exit events.
 - `frontend/js/components/video-tab.js`: Title video-source browser handling balancer fetching, season/episode/voice filtering, and sync slot highlighting.
@@ -59,6 +60,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `src-tauri/src/config.rs`: User `init.conf` validation and atomic persistence plus Lampac `data/` usage statistics and scoped cleanup.
 - `src-tauri/src/updater.rs`: Self-updater for the Pluck binary checking GitHub Releases, downloading and extracting platform archives, replacing the executable, and restarting.
 - `src-tauri/src/vlc.rs`: External VLC player integration handling binary discovery, HTTP-interface launch, session tracking, progress polling, and process termination.
+- `src-tauri/src/stills.rs`: Video still persistence saving full-resolution PNG frames to `stills/` with sanitized unique filenames and opening the folder in the system file manager.
 
 ## Configs
 
@@ -113,6 +115,8 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 | `vlc_info`               | `frontend/js/components/player/vlc-bridge.js`                             | `src-tauri/src/vlc.rs::vlc_info`               |
 | `open_in_vlc`            | `frontend/js/components/player/vlc-bridge.js`                             | `src-tauri/src/vlc.rs::open_in_vlc`            |
 | `close_vlc_session`      | `frontend/js/components/player/vlc-bridge.js`                             | `src-tauri/src/vlc.rs::close_vlc_session`      |
+| `save_still`             | `frontend/js/components/player/stills.js`                                 | `src-tauri/src/stills.rs::save_still`          |
+| `open_stills_dir`        | `frontend/js/components/player/stills.js`                                 | `src-tauri/src/stills.rs::open_stills_dir`     |
 
 ### Events (Rust -> JS)
 
