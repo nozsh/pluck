@@ -1,7 +1,8 @@
 // самообновление Pluck из GitHub Releases: проверка версии по semver, скачивание архива платформы,
-// распаковка бинарника, подмена текущего exe и перезапуск приложения (update_app в lib.rs)
+// распаковка бинарника (и start.sh на Linux), подмена файлов и перезапуск приложения (update_app в lib.rs)
 
 use serde::Serialize;
+use std::ffi::OsString;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,9 @@ const PKG_REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const BINARY_NAME: &str = "pluck.exe";
 #[cfg(not(target_os = "windows"))]
 const BINARY_NAME: &str = "pluck";
+
+#[cfg(target_os = "linux")]
+const START_SCRIPT_NAME: &str = "start.sh";
 
 /// прогресс самообновления; lib.rs пересылает его в UI событием runtime-progress
 #[derive(Debug, Clone, Serialize)]
@@ -54,8 +58,9 @@ impl TempDirGuard {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         let dir = std::env::temp_dir().join(format!("pluck-update-{}-{nanos}", std::process::id()));
-        fs::create_dir_all(&dir)
-            .map_err(|e| i18n::tf("backend.updater.err_create_temp_dir", &[("err", &e)]))?;
+        fs::create_dir_all(&dir).map_err(|e| {
+            i18n::tf("backend.updater.err_create_temp_dir", &[("err", &e)])
+        })?;
         Ok(Self { path: dir })
     }
 
@@ -71,10 +76,19 @@ impl Drop for TempDirGuard {
     }
 }
 
-/// готовое к установке обновление: версия, распакованный бинарник и владелец временной папки
+// результат распаковки архива во временную папку
+struct ExtractedFiles {
+    bin: PathBuf,
+    #[cfg(target_os = "linux")]
+    start_script: Option<PathBuf>,
+}
+
+/// готовое к установке обновление: версия, распакованные файлы и владелец временной папки
 pub struct PreparedUpdate {
     pub version: String,
     extracted_bin: PathBuf,
+    #[cfg(target_os = "linux")]
+    extracted_start_script: Option<PathBuf>,
     _tmp_dir: TempDirGuard,
 }
 
@@ -203,7 +217,12 @@ fn build_download_client() -> Result<reqwest::Client, String> {
         .user_agent(format!("pluck/{PKG_VERSION}"))
         .connect_timeout(Duration::from_secs(15))
         .build()
-        .map_err(|e| i18n::tf("backend.updater.err_create_download_client", &[("err", &e)]))
+        .map_err(|e| {
+            i18n::tf(
+                "backend.updater.err_create_download_client",
+                &[("err", &e)],
+            )
+        })
 }
 
 // вытаскивает тег из URL редиректа GitHub вида /releases/tag/<tag>
@@ -332,11 +351,14 @@ where
         .await
         .map_err(|e| i18n::tf("backend.updater.err_download_archive", &[("err", &e)]))?
         .error_for_status()
-        .map_err(|e| i18n::tf("backend.updater.err_archive_http_status", &[("err", &e)]))?;
+        .map_err(|e| {
+            i18n::tf("backend.updater.err_archive_http_status", &[("err", &e)])
+        })?;
 
     let total = resp.content_length();
-    let mut file = fs::File::create(dest)
-        .map_err(|e| i18n::tf("backend.updater.err_create_temp_archive", &[("err", &e)]))?;
+    let mut file = fs::File::create(dest).map_err(|e| {
+        i18n::tf("backend.updater.err_create_temp_archive", &[("err", &e)])
+    })?;
 
     let started = Instant::now();
     let mut last_emit = Instant::now() - Duration::from_secs(1);
@@ -381,9 +403,12 @@ where
     Ok(())
 }
 
-// достает бинарник pluck из tar.gz, пропуская служебные записи архива
+// достает из tar.gz обязательный бинарник pluck и опциональный start.sh, пропуская служебные записи
 #[cfg(target_os = "linux")]
-fn extract_binary_from_archive(archive_path: &Path, out_bin: &Path) -> Result<(), String> {
+fn extract_files_from_archive(archive_path: &Path, out_dir: &Path) -> Result<ExtractedFiles, String> {
+    let out_bin = out_dir.join(BINARY_NAME);
+    let out_script = out_dir.join(START_SCRIPT_NAME);
+
     let file = fs::File::open(archive_path)
         .map_err(|e| i18n::tf("backend.updater.err_open_archive", &[("err", &e)]))?;
     let gz = flate2::read::GzDecoder::new(file);
@@ -393,30 +418,67 @@ fn extract_binary_from_archive(archive_path: &Path, out_bin: &Path) -> Result<()
         .entries()
         .map_err(|e| i18n::tf("backend.updater.err_read_targz", &[("err", &e)]))?;
 
+    let mut found_bin = false;
+    let mut found_script = false;
+
     for entry in entries {
         let mut entry = entry
             .map_err(|e| i18n::tf("backend.updater.err_corrupt_targz_entry", &[("err", &e)]))?;
         if !entry.header().entry_type().is_file() {
             continue;
         }
-        let path = entry
+        let file_name = entry
             .path()
-            .map_err(|e| i18n::tf("backend.updater.err_invalid_targz_path", &[("err", &e)]))?;
-        if path.file_name().and_then(|n| n.to_str()) == Some(BINARY_NAME) {
-            let mut out = fs::File::create(out_bin)
-                .map_err(|e| i18n::tf("backend.updater.err_create_temp_binary", &[("err", &e)]))?;
-            std::io::copy(&mut entry, &mut out)
-                .map_err(|e| i18n::tf("backend.updater.err_extract_binary", &[("err", &e)]))?;
-            out.sync_all()
-                .map_err(|e| i18n::tf("backend.updater.err_sync_binary", &[("err", &e)]))?;
-            return Ok(());
+            .map_err(|e| i18n::tf("backend.updater.err_invalid_targz_path", &[("err", &e)]))?
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(str::to_owned);
+
+        match file_name.as_deref() {
+            Some(BINARY_NAME) if !found_bin => {
+                let mut out = fs::File::create(&out_bin).map_err(|e| {
+                    i18n::tf("backend.updater.err_create_temp_binary", &[("err", &e)])
+                })?;
+                std::io::copy(&mut entry, &mut out).map_err(|e| {
+                    i18n::tf("backend.updater.err_extract_binary", &[("err", &e)])
+                })?;
+                out.sync_all()
+                    .map_err(|e| i18n::tf("backend.updater.err_sync_binary", &[("err", &e)]))?;
+                found_bin = true;
+            }
+            Some(START_SCRIPT_NAME) if !found_script => {
+                // ошибка распаковки вспомогательного start.sh не должна срывать обновление бинарника
+                if let Ok(mut out) = fs::File::create(&out_script) {
+                    if std::io::copy(&mut entry, &mut out).is_ok() && out.sync_all().is_ok() {
+                        found_script = true;
+                    } else {
+                        let _ = fs::remove_file(&out_script);
+                    }
+                }
+            }
+            _ => continue,
+        }
+
+        if found_bin && found_script {
+            break;
         }
     }
 
-    Err(i18n::tf(
-        "backend.updater.err_binary_not_found",
-        &[("name", &BINARY_NAME)],
-    ))
+    if !found_bin {
+        return Err(i18n::tf(
+            "backend.updater.err_binary_not_found",
+            &[("name", &BINARY_NAME)],
+        ));
+    }
+
+    let start_script = found_script
+        .then_some(out_script)
+        .filter(|p| fs::metadata(p).is_ok_and(|m| m.len() > 0));
+
+    Ok(ExtractedFiles {
+        bin: out_bin,
+        start_script,
+    })
 }
 
 // рекурсивно ищет файл по имени без учета регистра в распакованном zip
@@ -442,39 +504,39 @@ fn find_file_recursive(dir: &Path, target_name: &str) -> Option<PathBuf> {
 
 // распаковывает zip во временную папку и находит внутри pluck.exe
 #[cfg(target_os = "windows")]
-fn extract_binary_from_archive(archive_path: &Path, out_bin: &Path) -> Result<(), String> {
-    let extract_dir = out_bin
-        .parent()
-        .ok_or_else(|| i18n::t("backend.updater.err_extract_temp_dir"))?
-        .join("extracted");
-    fs::create_dir_all(&extract_dir)
-        .map_err(|e| i18n::tf("backend.updater.err_create_extract_dir", &[("err", &e)]))?;
+fn extract_files_from_archive(archive_path: &Path, out_dir: &Path) -> Result<ExtractedFiles, String> {
+    let out_bin = out_dir.join(BINARY_NAME);
+    let extract_dir = out_dir.join("extracted");
+    fs::create_dir_all(&extract_dir).map_err(|e| {
+        i18n::tf("backend.updater.err_create_extract_dir", &[("err", &e)])
+    })?;
 
     let file = fs::File::open(archive_path)
         .map_err(|e| i18n::tf("backend.updater.err_open_archive", &[("err", &e)]))?;
-    let mut archive = zip::ZipArchive::new(file)
-        .map_err(|e| i18n::tf("backend.updater.err_read_zip", &[("err", &e)]))?;
+    let mut archive =
+        zip::ZipArchive::new(file).map_err(|e| i18n::tf("backend.updater.err_read_zip", &[("err", &e)]))?;
     archive
         .extract(&extract_dir)
         .map_err(|e| i18n::tf("backend.updater.err_extract_zip", &[("err", &e)]))?;
 
-    let found = find_file_recursive(&extract_dir, BINARY_NAME).ok_or_else(|| {
-        i18n::tf(
-            "backend.updater.err_binary_not_found",
-            &[("name", &BINARY_NAME)],
-        )
-    })?;
+    let found = find_file_recursive(&extract_dir, BINARY_NAME)
+        .ok_or_else(|| {
+            i18n::tf(
+                "backend.updater.err_binary_not_found",
+                &[("name", &BINARY_NAME)],
+            )
+        })?;
 
-    fs::rename(&found, out_bin)
-        .or_else(|_| fs::copy(&found, out_bin).map(|_| ()))
+    fs::rename(&found, &out_bin)
+        .or_else(|_| fs::copy(&found, &out_bin).map(|_| ()))
         .map_err(|e| i18n::tf("backend.updater.err_move_binary", &[("err", &e)]))?;
 
-    Ok(())
+    Ok(ExtractedFiles { bin: out_bin })
 }
 
 // на остальных платформах самообновление не поддерживается
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-fn extract_binary_from_archive(_archive_path: &Path, _out_bin: &Path) -> Result<(), String> {
+fn extract_files_from_archive(_archive_path: &Path, _out_dir: &Path) -> Result<ExtractedFiles, String> {
     Err(i18n::t("backend.updater.err_unsupported_platform"))
 }
 
@@ -534,19 +596,20 @@ where
         speed_bps: 0,
     });
 
-    let extracted_bin = tmp_dir.path().join(BINARY_NAME);
     let archive_for_task = archive_path.clone();
-    let bin_for_task = extracted_bin.clone();
+    let out_dir_for_task = tmp_dir.path().to_path_buf();
 
-    tokio::task::spawn_blocking(move || {
-        extract_binary_from_archive(&archive_for_task, &bin_for_task)
+    let extracted = tokio::task::spawn_blocking(move || {
+        extract_files_from_archive(&archive_for_task, &out_dir_for_task)
     })
     .await
     .map_err(|e| i18n::tf("backend.updater.err_extract_task", &[("err", &e)]))??;
 
     // пустой бинарник считаем ошибкой, чтобы не подменить рабочее приложение
-    let size = fs::metadata(&extracted_bin)
-        .map_err(|e| i18n::tf("backend.updater.err_extracted_binary_meta", &[("err", &e)]))?
+    let size = fs::metadata(&extracted.bin)
+        .map_err(|e| {
+            i18n::tf("backend.updater.err_extracted_binary_meta", &[("err", &e)])
+        })?
         .len();
     if size == 0 {
         return Err(i18n::t("backend.updater.err_extracted_binary_empty"));
@@ -557,7 +620,9 @@ where
 
     Ok(Some(PreparedUpdate {
         version: latest,
-        extracted_bin,
+        extracted_bin: extracted.bin,
+        #[cfg(target_os = "linux")]
+        extracted_start_script: extracted.start_script,
         _tmp_dir: tmp_dir,
     }))
 }
@@ -583,7 +648,9 @@ fn replace_current_binary(extracted_bin: &Path, current_exe: &Path) -> Result<()
         use std::os::unix::fs::PermissionsExt;
         // на Unix сразу даем новому файлу права на исполнение
         fs::set_permissions(&staged_new, fs::Permissions::from_mode(0o755))
-            .map_err(|e| i18n::tf("backend.updater.err_set_exec_permissions", &[("err", &e)]))?;
+            .map_err(|e| {
+                i18n::tf("backend.updater.err_set_exec_permissions", &[("err", &e)])
+            })?;
     }
 
     #[cfg(target_os = "windows")]
@@ -611,23 +678,52 @@ fn replace_current_binary(extracted_bin: &Path, current_exe: &Path) -> Result<()
     {
         if let Err(e) = fs::rename(&staged_new, current_exe) {
             let _ = fs::remove_file(&staged_new);
-            return Err(i18n::tf(
-                "backend.updater.err_rename_binary",
-                &[("err", &e)],
-            ));
+            return Err(i18n::tf("backend.updater.err_rename_binary", &[("err", &e)]));
         }
     }
 
     Ok(())
 }
 
-/// заменяет текущий бинарник и удаляет временную папку с остатками обновления; возвращает путь к новому бинарнику
+// атомарно обновляет start.sh рядом с бинарником, если скрипт уже присутствует в папке
+#[cfg(target_os = "linux")]
+fn replace_start_script(extracted_script: &Path, current_exe: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let Some(exe_dir) = current_exe.parent() else {
+        return;
+    };
+    let target = exe_dir.join(START_SCRIPT_NAME);
+    if !target.is_file() {
+        return;
+    }
+
+    let staged = exe_dir.join(format!("{START_SCRIPT_NAME}.new"));
+    let _ = fs::remove_file(&staged);
+
+    let res = fs::copy(extracted_script, &staged)
+        .and_then(|_| fs::set_permissions(&staged, fs::Permissions::from_mode(0o755)))
+        .and_then(|_| fs::rename(&staged, &target));
+
+    if let Err(err) = res {
+        let _ = fs::remove_file(&staged);
+        eprintln!("[updater] не удалось обновить {START_SCRIPT_NAME}: {err}");
+    }
+}
+
+/// заменяет текущий бинарник (и start.sh на Linux) и удаляет временную папку; возвращает путь к новому бинарнику
 pub fn apply_prepared_update(prepared: PreparedUpdate) -> Result<PathBuf, String> {
     // захватываем путь до замены (на Linux /proc/self/exe после rename помечается "(deleted)")
-    let current_exe = std::env::current_exe()
-        .map_err(|e| i18n::tf("backend.updater.err_current_exe_path", &[("err", &e)]))?;
+    let current_exe = std::env::current_exe().map_err(|e| {
+        i18n::tf("backend.updater.err_current_exe_path", &[("err", &e)])
+    })?;
 
     replace_current_binary(&prepared.extracted_bin, &current_exe)?;
+
+    #[cfg(target_os = "linux")]
+    if let Some(ref script) = prepared.extracted_start_script {
+        replace_start_script(script, &current_exe);
+    }
 
     // явно удаляем tmp-директорию до перезапуска/выхода
     drop(prepared);
@@ -635,15 +731,36 @@ pub fn apply_prepared_update(prepared: PreparedUpdate) -> Result<PathBuf, String
     Ok(current_exe)
 }
 
-/// запускает обновленный бинарник с аргументами командной строки, исключая deep-link URL
+/// запускает обновленный бинарник (или start.sh на Linux, если приложение запускалось через него), исключая deep-link URL
 pub fn spawn_restarted(exe_path: &Path) -> Result<(), String> {
-    let mut cmd = Command::new(exe_path);
     // отбрасываем pluck://, чтобы после самообновления не переоткрывалась старая ссылка
-    let args = std::env::args_os().skip(1).filter(|arg| {
-        let text = arg.to_string_lossy();
-        !crate::deep_link::is_deep_link_arg(&text)
-    });
-    cmd.args(args);
+    let args: Vec<OsString> = std::env::args_os()
+        .skip(1)
+        .filter(|arg| {
+            let text = arg.to_string_lossy();
+            !crate::deep_link::is_deep_link_arg(&text)
+        })
+        .collect();
+
+    // если текущий запуск шел через start.sh, перезапускаем через обновленный скрипт для применения нового .desktop
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("PLUCK_VIA_START_SH").is_some() {
+        if let Some(start_script) = exe_path.parent().map(|d| d.join(START_SCRIPT_NAME)) {
+            if start_script.is_file() {
+                let mut cmd = Command::new(&start_script);
+                if std::env::var_os("PLUCK_NO_DESKTOP").is_some() {
+                    cmd.arg("--no-desktop");
+                }
+                cmd.args(&args);
+                if cmd.spawn().is_ok() {
+                    return Ok(());
+                }
+            }
+        }
+    }
+
+    let mut cmd = Command::new(exe_path);
+    cmd.args(&args);
     cmd.spawn()
         .map_err(|e| i18n::tf("backend.updater.err_spawn_restarted", &[("err", &e)]))?;
     Ok(())
@@ -661,6 +778,11 @@ pub fn cleanup_old_binary() {
     let old_path = exe_dir.join(format!("{BINARY_NAME}.old"));
     let new_path = exe_dir.join(format!("{BINARY_NAME}.new"));
     let _ = fs::remove_file(&new_path);
+
+    #[cfg(target_os = "linux")]
+    {
+        let _ = fs::remove_file(exe_dir.join(format!("{START_SCRIPT_NAME}.new")));
+    }
 
     if old_path.exists() && fs::remove_file(&old_path).is_err() {
         // на Windows старый процесс может еще завершаться пару сотен миллисекунд

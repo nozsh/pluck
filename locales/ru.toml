@@ -262,7 +262,6 @@ err_create_temp_binary = "Не удалось создать временный 
 err_extract_binary = "Ошибка распаковки бинарника: {err}"
 err_sync_binary = "Ошибка записи на диск: {err}"
 err_binary_not_found = "В архиве не найден файл {name}"
-err_extract_temp_dir = "Не удалось определить временную папку распаковки"
 err_create_extract_dir = "Не удалось создать папку распаковки: {err}"
 err_read_zip = "Ошибка чтения zip: {err}"
 err_extract_zip = "Ошибка распаковки zip: {err}"
