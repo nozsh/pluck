@@ -38,10 +38,7 @@ function pickBestCompatibleLevel(levels) {
 
   levels.forEach((lvl, idx) => {
     const ok = isCodecSupported(lvl.videoCodec, lvl.mimeType);
-    const score =
-      (ok ? 1_000_000 : 0) +
-      (lvl.height || 0) * 100 +
-      Math.floor((lvl.bitrate || 0) / 10000);
+    const score = (ok ? 1_000_000 : 0) + (lvl.height || 0) * 100 + Math.floor((lvl.bitrate || 0) / 10000);
     if (score > bestScore) {
       bestScore = score;
       bestIdx = idx;
@@ -62,11 +59,7 @@ function getDashRepresentations(dash) {
         : [];
 
   return (raw || []).map((r, i) => ({
-    idx: Number.isFinite(r.index)
-      ? r.index
-      : Number.isFinite(r.qualityIndex)
-        ? r.qualityIndex
-        : i,
+    idx: Number.isFinite(r.index) ? r.index : Number.isFinite(r.qualityIndex) ? r.qualityIndex : i,
     id: r.id != null ? String(r.id) : null,
     key: r.id != null ? `id:${r.id}` : `idx:${i}`,
     height: r.height || 0,
@@ -78,14 +71,7 @@ function getDashRepresentations(dash) {
 
 // создает потоковый движок для ArtPlayer: attach/stop, меню качеств и безопасный seek;
 // isValidSeq отсекает устаревшие колбэки движков после смены источника или закрытия плеера
-export function createStreamEngine({
-  art,
-  isValidSeq,
-  onFootMeta,
-  onSubtitlesUpdated,
-  onFatalError,
-  onClearSubtitles,
-}) {
+export function createStreamEngine({ art, isValidSeq, onFootMeta, onSubtitlesUpdated, onFatalError, onClearSubtitles }) {
   const videoEl = art.video;
   let hlsInstance = null;
   let hlsSelectedLevel = -1;
@@ -96,6 +82,11 @@ export function createStreamEngine({
   let initializing = false;
   let wantPlay = false;
   let cleanupInitListener = null;
+
+  // синхронизирует полосу буфера ArtPlayer в WebKitGTK, который не шлет progress для MSE-потоков
+  function notifyBufferProgress() {
+    videoEl.dispatchEvent(new Event("progress"));
+  }
 
   // монтирует выпадающее меню качеств в нижней панели ArtPlayer
   function mountQualityControl(items, activeId, onPick) {
@@ -127,10 +118,7 @@ export function createStreamEngine({
   function applySafeSeek(targetTime) {
     pendingResumeSeek = false;
     if (!targetTime || targetTime <= 0) return;
-    const clamped =
-      Number.isFinite(videoEl.duration) && videoEl.duration > 30
-        ? Math.min(targetTime, videoEl.duration - 15)
-        : targetTime;
+    const clamped = Number.isFinite(videoEl.duration) && videoEl.duration > 30 ? Math.min(targetTime, videoEl.duration - 15) : targetTime;
     if (clamped > 0) {
       videoEl.currentTime = clamped;
     }
@@ -193,9 +181,7 @@ export function createStreamEngine({
         idx,
         height: lvl.height || 0,
         bitrate: lvl.bitrate || 0,
-        label: lvl.height
-          ? `${lvl.height}p`
-          : `${Math.round((lvl.bitrate || 0) / 1000)}k`,
+        label: lvl.height ? `${lvl.height}p` : `${Math.round((lvl.bitrate || 0) / 1000)}k`,
       }))
       .sort((a, b) => b.height - a.height || b.bitrate - a.bitrate);
 
@@ -206,16 +192,8 @@ export function createStreamEngine({
     mountQualityControl(items, `idx:${hlsSelectedLevel}`, (item) => {
       hlsSelectedLevel = item.idx;
       hls.currentLevel = item.idx;
-      onRememberQuality?.(
-        item.idx === -1
-          ? { mode: "auto" }
-          : { mode: "fixed", idx: item.idx, height: item.height || 0 },
-      );
-      onFootMeta(
-        item.idx === -1
-          ? t("component.player.engines.label_auto")
-          : item.label,
-      );
+      onRememberQuality?.(item.idx === -1 ? { mode: "auto" } : { mode: "fixed", idx: item.idx, height: item.height || 0 });
+      onFootMeta(item.idx === -1 ? t("component.player.engines.label_auto") : item.label);
     });
   }
 
@@ -242,10 +220,7 @@ export function createStreamEngine({
       streaming: { abr: { autoSwitchBitrate: { video: false } } },
     });
 
-    if (
-      rep.id != null &&
-      typeof dash.setRepresentationForTypeById === "function"
-    ) {
+    if (rep.id != null && typeof dash.setRepresentationForTypeById === "function") {
       dash.setRepresentationForTypeById("video", rep.id, true);
     } else if (typeof dash.setRepresentationForTypeByIndex === "function") {
       dash.setRepresentationForTypeByIndex("video", rep.idx, true);
@@ -253,9 +228,7 @@ export function createStreamEngine({
       dash.setQualityFor("video", rep.idx, true);
     }
 
-    const label = rep.height
-      ? `${rep.height}p`
-      : `${Math.round((rep.bitrate || 0) / 1000)}k`;
+    const label = rep.height ? `${rep.height}p` : `${Math.round((rep.bitrate || 0) / 1000)}k`;
     onFootMeta(label);
   }
 
@@ -265,15 +238,11 @@ export function createStreamEngine({
     const reps = getDashRepresentations(dash);
     if (reps.length <= 1) return;
 
-    const sorted = reps
-      .slice()
-      .sort((a, b) => b.height - a.height || b.bitrate - a.bitrate);
+    const sorted = reps.slice().sort((a, b) => b.height - a.height || b.bitrate - a.bitrate);
 
     const byHeight = new Map();
     for (const rep of sorted) {
-      const groupKey = rep.height
-        ? `h:${rep.height}`
-        : `b:${Math.round(rep.bitrate / 1000)}`;
+      const groupKey = rep.height ? `h:${rep.height}` : `b:${Math.round(rep.bitrate / 1000)}`;
       const prev = byHeight.get(groupKey);
       if (!prev) {
         byHeight.set(groupKey, rep);
@@ -297,9 +266,7 @@ export function createStreamEngine({
     for (const rep of byHeight.values()) {
       items.push({
         id: rep.key,
-        label: rep.height
-          ? `${rep.height}p`
-          : `${Math.round((rep.bitrate || 0) / 1000)}k`,
+        label: rep.height ? `${rep.height}p` : `${Math.round((rep.bitrate || 0) / 1000)}k`,
         key: rep.key,
         rep,
       });
@@ -342,16 +309,7 @@ export function createStreamEngine({
 
   // подключает поток: отсеивает ошибки HTTP/HTML, выбирает DASH, HLS или нативный video,
   // восстанавливает сохраненную позицию и применяет предпочтительное качество
-  function attach(
-    streamInfo,
-    {
-      resumeTime = 0,
-      seq,
-      autoPlay = true,
-      preferredQuality = null,
-      onRememberQuality,
-    } = {},
-  ) {
+  function attach(streamInfo, { resumeTime = 0, seq, autoPlay = true, preferredQuality = null, onRememberQuality } = {}) {
     stop();
 
     videoEl.autoplay = false;
@@ -360,21 +318,13 @@ export function createStreamEngine({
       videoEl.pause();
     }
 
-    const {
-      url: streamUrl,
-      is_hls: isHls,
-      status,
-      content_type: contentType,
-    } = streamInfo;
+    const { url: streamUrl, is_hls: isHls, status, content_type: contentType } = streamInfo;
 
     if (status && status >= 400) {
       art.loading.show = false;
-      onFatalError(
-        t("component.player.engines.err_http_status", { status }),
-        {
-          suggestVlc: false,
-        },
-      );
+      onFatalError(t("component.player.engines.err_http_status", { status }), {
+        suggestVlc: false,
+      });
       return;
     }
     if (contentType && contentType.toLowerCase().includes("text/html")) {
@@ -390,35 +340,22 @@ export function createStreamEngine({
 
     // тип потока определяем по content-type и расширению URL, DASH имеет приоритет над HLS
     const ctLow = (contentType || "").toLowerCase();
-    const useDash =
-      ctLow.includes("dash+xml") ||
-      /\.mpd(\?|$)/i.test(streamUrl) ||
-      streamUrl.toLowerCase().includes("manifest.mpd");
+    const useDash = ctLow.includes("dash+xml") || /\.mpd(\?|$)/i.test(streamUrl) || streamUrl.toLowerCase().includes("manifest.mpd");
 
-    const useHls =
-      !useDash &&
-      (Boolean(isHls) ||
-        /\.m3u8(\?|$)/i.test(streamUrl) ||
-        streamUrl.includes("m3u8"));
+    const useHls = !useDash && (Boolean(isHls) || /\.m3u8(\?|$)/i.test(streamUrl) || streamUrl.includes("m3u8"));
 
     const HlsLib = window.Hls;
     const DashLib = window.dashjs;
 
     if (useDash && !DashLib) {
       art.loading.show = false;
-      onFatalError(
-        t("component.player.engines.err_dash_missing"),
-        { suggestVlc: false },
-      );
+      onFatalError(t("component.player.engines.err_dash_missing"), { suggestVlc: false });
       return;
     }
 
     if (useHls && !HlsLib) {
       art.loading.show = false;
-      onFatalError(
-        t("component.player.engines.err_hls_missing"),
-        { suggestVlc: false },
-      );
+      onFatalError(t("component.player.engines.err_hls_missing"), { suggestVlc: false });
       return;
     }
 
@@ -439,6 +376,7 @@ export function createStreamEngine({
       if (!isValidSeq(seq)) return;
       art.loading.show = false;
       if (resumeTime > 0) applySafeSeek(resumeTime);
+      notifyBufferProgress();
       if (wantPlay) {
         videoEl.play().catch(() => {});
       }
@@ -475,11 +413,7 @@ export function createStreamEngine({
           } else if (preferredQuality?.mode === "fixed") {
             const matched =
               reps.find((r) => r.key === preferredQuality.key) ||
-              reps.find(
-                (r) =>
-                  preferredQuality.height > 0 &&
-                  r.height === preferredQuality.height,
-              );
+              reps.find((r) => preferredQuality.height > 0 && r.height === preferredQuality.height);
             if (matched) {
               applyDashRepresentation(dash, matched);
             } else {
@@ -493,6 +427,12 @@ export function createStreamEngine({
           renderDashLevels(dash, onRememberQuality);
         }
         onSubtitlesUpdated?.();
+      });
+
+      // обновляем полосу буфера ArtPlayer после каждого пересчета буфера DASH (фикс для WebKitGTK)
+      dash.on(DashEvents.BUFFER_LEVEL_UPDATED || "bufferLevelUpdated", () => {
+        if (!isValidSeq(seq) || dashInstance !== dash) return;
+        notifyBufferProgress();
       });
 
       dash.on(DashEvents.TEXT_TRACKS_ADDED || "allTextTracksAdded", () => {
@@ -522,12 +462,9 @@ export function createStreamEngine({
         cleanupInitListener?.();
         cleanupInitListener = null;
         art.loading.show = false;
-        onFatalError(
-          t("component.player.engines.err_dash", { err: errMsg }),
-          {
-            suggestVlc: false,
-          },
-        );
+        onFatalError(t("component.player.engines.err_dash", { err: errMsg }), {
+          suggestVlc: false,
+        });
       });
 
       waitLoadedMetadata();
@@ -552,15 +489,10 @@ export function createStreamEngine({
             chosenIdx = -1;
           } else if (preferredQuality?.mode === "fixed") {
             const byIdx = data.levels[preferredQuality.idx];
-            if (
-              byIdx &&
-              (byIdx.height || 0) === (preferredQuality.height || 0)
-            ) {
+            if (byIdx && (byIdx.height || 0) === (preferredQuality.height || 0)) {
               chosenIdx = preferredQuality.idx;
             } else if (preferredQuality.height > 0) {
-              chosenIdx = data.levels.findIndex(
-                (l) => (l.height || 0) === preferredQuality.height,
-              );
+              chosenIdx = data.levels.findIndex((l) => (l.height || 0) === preferredQuality.height);
             }
             if (chosenIdx < 0) {
               chosenIdx = pickBestCompatibleLevel(data.levels);
@@ -575,11 +507,7 @@ export function createStreamEngine({
           if (!hasExplicitQualities) {
             if (chosenIdx >= 0) {
               const lvl = data.levels[chosenIdx];
-              onFootMeta(
-                lvl.height
-                  ? `${lvl.height}p`
-                  : t("component.player.engines.label_max"),
-              );
+              onFootMeta(lvl.height ? `${lvl.height}p` : t("component.player.engines.label_max"));
             } else {
               onFootMeta(t("component.player.engines.label_auto"));
             }
@@ -596,11 +524,15 @@ export function createStreamEngine({
         }
       });
 
+      // обновляем полосу буфера ArtPlayer после записи сегмента в SourceBuffer (фикс для WebKitGTK)
+      hls.on(HlsLib.Events.BUFFER_APPENDED || "hlsBufferAppended", () => {
+        if (!isValidSeq(seq) || hlsInstance !== hls) return;
+        notifyBufferProgress();
+      });
+
       hls.on(HlsLib.Events.SUBTITLE_TRACKS_UPDATED, () => {
         if (!isValidSeq(seq) || hlsInstance !== hls) return;
-        onSubtitlesUpdated?.(
-          hls.subtitleTrack >= 0 ? `hls:${hls.subtitleTrack}` : null,
-        );
+        onSubtitlesUpdated?.(hls.subtitleTrack >= 0 ? `hls:${hls.subtitleTrack}` : null);
       });
 
       hls.on(HlsLib.Events.ERROR, (_ev, data) => {
@@ -644,10 +576,7 @@ export function createStreamEngine({
     }
 
     if (!hlsInstance || !hlsInstance.levels?.length) {
-      if (
-        currentStream?.preferredQuality?.mode === "fixed" &&
-        currentStream.preferredQuality.height > 0
-      ) {
+      if (currentStream?.preferredQuality?.mode === "fixed" && currentStream.preferredQuality.height > 0) {
         target.maxHeight = currentStream.preferredQuality.height;
       }
       return target;
@@ -668,19 +597,12 @@ export function createStreamEngine({
 
     const levelUrl = Array.isArray(level.url) ? level.url[0] : level.url;
 
-    if (
-      !hasSeparateMedia &&
-      typeof levelUrl === "string" &&
-      /^https?:\/\//i.test(levelUrl)
-    ) {
+    if (!hasSeparateMedia && typeof levelUrl === "string" && /^https?:\/\//i.test(levelUrl)) {
       target.url = levelUrl;
       return target;
     }
 
-    const maxAvailHeight = Math.max(
-      0,
-      ...hlsInstance.levels.map((l) => l.height || 0),
-    );
+    const maxAvailHeight = Math.max(0, ...hlsInstance.levels.map((l) => l.height || 0));
     if (level.height > 0 && level.height < maxAvailHeight) {
       target.maxHeight = level.height;
     }

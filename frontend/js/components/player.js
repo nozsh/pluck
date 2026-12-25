@@ -686,6 +686,8 @@ export function createPlayer({
 
   // сбрасываем prevTickTime после перемотки, чтобы не начислить лишние просмотренные секунды
   videoEl.addEventListener("seeked", () => {
+    // пересчитываем полосу буфера ArtPlayer под новый диапазон после перемотки (фикс для WebKitGTK)
+    videoEl.dispatchEvent(new Event("progress"));
     if (playSession && !engine.isPendingResumeSeek()) {
       playSession.prevTickTime = videoEl.currentTime || 0;
       if (playSession.committed) flushSessionProgress(false);
@@ -705,6 +707,8 @@ export function createPlayer({
   // нулевой videoWidth при готовом потоке обычно означает неподдерживаемый кодек или DMA-BUF в WebKitGTK
   videoEl.addEventListener("loadeddata", () => {
     if (!currentStream || playSession?.vlcHandedOff) return;
+    // пересчитываем полосу буфера после загрузки первого кадра (фикс для WebKitGTK)
+    videoEl.dispatchEvent(new Event("progress"));
     if (videoEl.videoWidth === 0 && videoEl.readyState >= 2) {
       currentStream.hadError = true;
       if (vlcAvailable && !engine.isDashActive()) {
