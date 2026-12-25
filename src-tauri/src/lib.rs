@@ -1,11 +1,12 @@
 // сборка Tauri-приложения Pluck: регистрация общего состояния, IPC-команд для фронтенда (frontend/js)
-// и связывание модулей runtime, server, tmdb, sync, video, config, updater и vlc
+// и связывание модулей runtime, server, single_instance, tmdb, sync, video, config, updater и vlc
 
 mod config;
 mod i18n;
 mod notify;
 mod runtime;
 mod server;
+mod single_instance;
 mod sync;
 mod tmdb;
 mod updater;
@@ -31,6 +32,24 @@ struct FullUpdatesReport {
     #[serde(flatten)]
     runtime: runtime::UpdatesReport,
     app: updater::AppUpdateInfo,
+}
+
+// разворачивает и фокусирует главное окно на основном потоке UI при повторном запуске приложения
+fn focus_main_window(app: &tauri::AppHandle) {
+    let app_handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let window = app_handle
+            .get_webview_window("main")
+            .or_else(|| app_handle.webview_windows().into_values().next());
+        let Some(window) = window else {
+            return;
+        };
+        if window.is_minimized().unwrap_or(false) {
+            let _ = window.unminimize();
+        }
+        let _ = window.show();
+        let _ = window.set_focus();
+    });
 }
 
 // оборачивает обновление или откат .NET/Lampac: если активная версия изменилась, сбрасывает кеш ключа TMDB
@@ -150,8 +169,12 @@ async fn update_app(
 
     let app_exit = app.clone();
     tauri::async_runtime::spawn(async move {
-        // выходим после короткой задержки, чтобы новый процесс успел стартовать
+        // выходим после короткой задержки, чтобы UI успел получить ответ команды
         tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+        // освобождаем сокет/pipe до запуска нового бинарника, чтобы он не закрылся как дубль
+        app_exit
+            .state::<single_instance::SingleInstanceState>()
+            .release();
         if let Err(err) = updater::spawn_restarted(&exe_path) {
             eprintln!("[updater] не удалось перезапустить приложение: {err}");
             return;
@@ -559,16 +582,30 @@ async fn clear_lampac_data(
     Ok(format!("{msg} · {start_msg}"))
 }
 
-/// инициализирует Tauri-приложение: регистрирует состояние модулей, чистит остатки самообновления,
-/// автостартует Lampac при наличии установленных .NET и Lampac и останавливает сервер при выходе
+/// инициализирует Tauri-приложение: проверяет единственность экземпляра, регистрирует состояние модулей,
+/// чистит остатки самообновления, автостартует Lampac при наличии установленных .NET и Lampac и освобождает ресурсы при выходе
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // проверяем единственность экземпляра до создания окна и автостарта Lampac
+    let single_instance = match single_instance::SingleInstanceState::acquire() {
+        single_instance::AcquireOutcome::Primary(state) => state,
+        single_instance::AcquireOutcome::Secondary => return,
+    };
+
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .manage(single_instance)
         .manage(server::LampacState::default())
         .manage(tmdb::TmdbState::new())
         .manage(sync::SyncState::new())
         .setup(|app| {
+            // запускаем слушатель повторных запусков и фокусируем окно при их сигнале
+            let focus_handle = app.handle().clone();
+            app.state::<single_instance::SingleInstanceState>()
+                .start_listener(move |_args| {
+                    focus_main_window(&focus_handle);
+                });
+
             // чистим оставшиеся после прошлого самообновления .old/.new файлы рядом с бинарником
             updater::cleanup_old_binary();
             // автостарт Lampac возможен только когда в state.json есть обе установленные версии
@@ -627,10 +664,13 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app_handle, event| {
-            // при выходе приложения гарантированно останавливаем дочерний процесс Lampac
+            // при выходе приложения останавливаем Lampac и удаляем сокет/блокировку экземпляра
             if let RunEvent::Exit = event {
                 let state = app_handle.state::<server::LampacState>();
                 let _ = state.stop(None);
+                app_handle
+                    .state::<single_instance::SingleInstanceState>()
+                    .release();
             }
         });
 }
