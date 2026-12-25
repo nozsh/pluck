@@ -17,9 +17,10 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 
 - `frontend/index.html`: Single-page app shell loading global navigation, the root notification container, vendor player/stream libraries (ArtPlayer, hls.js, dash.js), and the client router.
 - `frontend/js/i18n.js`: Client-side i18n loader fetching the active locale bundle via IPC, formatting interpolated and pluralized strings, and translating DOM `data-i18n*` attributes.
-- `frontend/js/router.js`: Hash-based client router managing i18n and notification initialization, template loading and translation, page lifecycles, history navigation, scroll restoration, global search, and the server status badge.
+- `frontend/js/router.js`: Hash-based client router managing i18n and notification initialization, deep-link routing, template loading and translation, page lifecycles, history navigation, scroll restoration, global search, and the server status badge.
 - `frontend/js/store.js`: Global reactive state store caching runtime status, logs, update progress, home feed, watching/viewed/later lists, and Tauri event subscriptions.
 - `frontend/js/utils/media.js`: Shared formatting and query-building utilities for clocks, durations, episode keys, sync summaries, status blocks, and video requests.
+- `frontend/js/utils/share.js`: Share-link builder generating landing URLs with ASCII `tl` slugs and copying them to the clipboard with in-app notification feedback.
 - `frontend/js/components/notifications.js`: In-app notification engine managing compact and rich cards, urgency timers, deduplication, modal/fullscreen stack transitions, and backend event handling.
 - `frontend/js/components/photo-placeholder.js`: Shared image-fallback helpers creating and styling placeholder blocks (`NO COVER` for titles, `NO PHOTO` for people) and toggling image visibility.
 - `frontend/js/components/player.js`: Modal ArtPlayer controller coordinating stream resolution, playback events, keyboard/mouse shortcuts, fullscreen sync, episode switching, progress commits, and VLC handoff.
@@ -29,8 +30,8 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `frontend/js/components/player/vlc-bridge.js`: Frontend bridge for querying VLC availability, managing external VLC sessions, and syncing VLC progress and exit events.
 - `frontend/js/components/video-tab.js`: Title video-source browser handling balancer fetching, season/episode/voice filtering, and sync slot highlighting.
 - `frontend/js/pages/root.js`: Home page controller rendering the TMDB catalog feed along with the watching, later, and viewed library tabs and their list actions.
-- `frontend/js/pages/title.js`: Movie and series detail page controller managing metadata rendering, resume actions, the add-to-later poster button, the collection widget, and the info/video tabs.
-- `frontend/js/pages/person.js`: Person detail page controller rendering biography data and filterable, sortable filmography credits.
+- `frontend/js/pages/title.js`: Movie and series detail page controller managing metadata rendering, resume actions, poster later/share buttons, the collection widget, and the info/video tabs.
+- `frontend/js/pages/person.js`: Person detail page controller rendering biography data, the share button, and filterable, sortable filmography credits.
 - `frontend/js/pages/search.js`: Search results page controller supporting paginated title and person queries with media-type filtering.
 - `frontend/js/pages/config.js`: Lampac configuration editor and storage management controller with JSON validation, syntax highlighting, and double-confirmed data clearing.
 - `frontend/js/pages/update.js`: Runtime and app updates page controller managing .NET/Lampac updates and downgrades, Pluck self-updates, server start/stop controls, and log output.
@@ -45,12 +46,13 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 
 - `src-tauri/build.rs`: Tauri Cargo build script invoking `tauri_build::build()`.
 - `src-tauri/src/main.rs`: Desktop binary entry point delegating startup to `app_lib::run()`.
-- `src-tauri/src/lib.rs`: Tauri application setup, single-instance guard wiring, managed state registration, autostart/shutdown hooks, and IPC command handlers.
+- `src-tauri/src/lib.rs`: Tauri application setup, single-instance and deep-link wiring, managed state registration, autostart/shutdown hooks, and IPC command handlers.
 - `src-tauri/src/i18n.rs`: Embedded TOML localization engine flattening locale dictionaries, handling interpolation and CLDR pluralization, and serving the active bundle to the frontend.
 - `src-tauri/src/notify.rs`: Notification payload builder and `app-notify` event emitter for showing or dismissing in-app notifications from Rust.
 - `src-tauri/src/runtime.rs`: Versioned .NET 10 and Lampac runtime manager handling update checks, downloads, extraction, downgrades, pruning, and data symlinks.
 - `src-tauri/src/server.rs`: Lampac child-process lifecycle manager handling config sync, stdout/stderr log buffering, health-check polling, and OS process cleanup.
 - `src-tauri/src/single_instance.rs`: Cross-platform single-instance lock and activation relay using a Unix socket with flock on Linux and a Named Pipe on Windows.
+- `src-tauri/src/deep_link.rs`: Deep-link `pluck://` URL parser and validator, cold/warm start delivery queue, and Windows HKCU protocol registration.
 - `src-tauri/src/tmdb.rs`: Metadata client fetching home feeds, title details, person details, search results, and movie collections through Lampac's TMDB/CUB proxy.
 - `src-tauri/src/video.rs`: Video source aggregator querying Lampac balancers, normalizing voice names, resolving and probing streams, and converting subtitles to WebVTT.
 - `src-tauri/src/sync.rs`: Watch-state synchronization client reading and persisting timecodes plus watching, later, and viewed items via Lampac's storage and timecode APIs.
@@ -70,54 +72,56 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 
 ### Commands (JS -> Rust)
 
-| Command                 | JS caller(s)                                                              | Rust handler                                  |
-| ----------------------- | ------------------------------------------------------------------------- | --------------------------------------------- |
-| `get_i18n_bundle`       | `frontend/js/i18n.js`                                                     | `src-tauri/src/lib.rs::get_i18n_bundle`       |
-| `get_runtime_status`    | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_runtime_status`    |
-| `get_server_logs`       | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_server_logs`       |
-| `check_updates`         | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::check_updates`         |
-| `update_dotnet`         | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::update_dotnet`         |
-| `downgrade_dotnet`      | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::downgrade_dotnet`      |
-| `update_lampac`         | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::update_lampac`         |
-| `downgrade_lampac`      | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::downgrade_lampac`      |
-| `update_app`            | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::update_app`            |
-| `start_lampac`          | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::start_lampac`          |
-| `stop_lampac`           | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::stop_lampac`           |
-| `get_home_feed`         | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_home_feed`         |
-| `get_media_details`     | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::get_media_details`     |
-| `get_media_collection`  | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::get_media_collection`  |
-| `get_person_details`    | `frontend/js/pages/person.js`                                             | `src-tauri/src/lib.rs::get_person_details`    |
-| `search_tmdb`           | `frontend/js/pages/search.js`                                             | `src-tauri/src/lib.rs::search_tmdb`           |
-| `get_video_sources`     | `frontend/js/components/video-tab.js`, `frontend/js/components/player.js` | `src-tauri/src/lib.rs::get_video_sources`     |
-| `resolve_video_stream`  | `frontend/js/components/player.js`                                        | `src-tauri/src/lib.rs::resolve_video_stream`  |
-| `probe_stream`          | `frontend/js/components/player.js`                                        | `src-tauri/src/lib.rs::probe_stream`          |
-| `fetch_subtitle_vtt`    | `frontend/js/components/player/subtitles.js`                              | `src-tauri/src/lib.rs::fetch_subtitle_vtt`    |
-| `get_watching_list`     | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_watching_list`     |
-| `get_viewed_list`       | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_viewed_list`       |
-| `get_later_list`        | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_later_list`        |
-| `get_title_sync`        | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::get_title_sync`        |
-| `commit_watch_progress` | `frontend/js/components/player/progress.js`                               | `src-tauri/src/lib.rs::commit_watch_progress` |
-| `mark_title_viewed`     | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                 | `src-tauri/src/lib.rs::mark_title_viewed`     |
-| `add_to_later`          | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::add_to_later`          |
-| `remove_from_watching`  | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                 | `src-tauri/src/lib.rs::remove_from_watching`  |
-| `remove_from_viewed`    | `frontend/js/pages/root.js`                                               | `src-tauri/src/lib.rs::remove_from_viewed`    |
-| `remove_from_later`     | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                 | `src-tauri/src/lib.rs::remove_from_later`     |
-| `return_to_watching`    | `frontend/js/pages/root.js`                                               | `src-tauri/src/lib.rs::return_to_watching`    |
-| `get_init_conf`         | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::get_init_conf`         |
-| `save_init_conf`        | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::save_init_conf`        |
-| `get_data_stats`        | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::get_data_stats`        |
-| `clear_lampac_data`     | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::clear_lampac_data`     |
-| `vlc_info`              | `frontend/js/components/player/vlc-bridge.js`                             | `src-tauri/src/vlc.rs::vlc_info`              |
-| `open_in_vlc`           | `frontend/js/components/player/vlc-bridge.js`                             | `src-tauri/src/vlc.rs::open_in_vlc`           |
-| `close_vlc_session`     | `frontend/js/components/player/vlc-bridge.js`                             | `src-tauri/src/vlc.rs::close_vlc_session`     |
+| Command                  | JS caller(s)                                                              | Rust handler                                   |
+| ------------------------ | ------------------------------------------------------------------------- | ---------------------------------------------- |
+| `get_i18n_bundle`        | `frontend/js/i18n.js`                                                     | `src-tauri/src/lib.rs::get_i18n_bundle`        |
+| `take_pending_deep_link` | `frontend/js/router.js`                                                   | `src-tauri/src/lib.rs::take_pending_deep_link` |
+| `get_runtime_status`     | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_runtime_status`     |
+| `get_server_logs`        | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_server_logs`        |
+| `check_updates`          | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::check_updates`          |
+| `update_dotnet`          | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::update_dotnet`          |
+| `downgrade_dotnet`       | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::downgrade_dotnet`       |
+| `update_lampac`          | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::update_lampac`          |
+| `downgrade_lampac`       | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::downgrade_lampac`       |
+| `update_app`             | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::update_app`             |
+| `start_lampac`           | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::start_lampac`           |
+| `stop_lampac`            | `frontend/js/pages/update.js`                                             | `src-tauri/src/lib.rs::stop_lampac`            |
+| `get_home_feed`          | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_home_feed`          |
+| `get_media_details`      | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::get_media_details`      |
+| `get_media_collection`   | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::get_media_collection`   |
+| `get_person_details`     | `frontend/js/pages/person.js`                                             | `src-tauri/src/lib.rs::get_person_details`     |
+| `search_tmdb`            | `frontend/js/pages/search.js`                                             | `src-tauri/src/lib.rs::search_tmdb`            |
+| `get_video_sources`      | `frontend/js/components/video-tab.js`, `frontend/js/components/player.js` | `src-tauri/src/lib.rs::get_video_sources`      |
+| `resolve_video_stream`   | `frontend/js/components/player.js`                                        | `src-tauri/src/lib.rs::resolve_video_stream`   |
+| `probe_stream`           | `frontend/js/components/player.js`                                        | `src-tauri/src/lib.rs::probe_stream`           |
+| `fetch_subtitle_vtt`     | `frontend/js/components/player/subtitles.js`                              | `src-tauri/src/lib.rs::fetch_subtitle_vtt`     |
+| `get_watching_list`      | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_watching_list`      |
+| `get_viewed_list`        | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_viewed_list`        |
+| `get_later_list`         | `frontend/js/store.js`                                                    | `src-tauri/src/lib.rs::get_later_list`         |
+| `get_title_sync`         | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::get_title_sync`         |
+| `commit_watch_progress`  | `frontend/js/components/player/progress.js`                               | `src-tauri/src/lib.rs::commit_watch_progress`  |
+| `mark_title_viewed`      | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                 | `src-tauri/src/lib.rs::mark_title_viewed`      |
+| `add_to_later`           | `frontend/js/pages/title.js`                                              | `src-tauri/src/lib.rs::add_to_later`           |
+| `remove_from_watching`   | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                 | `src-tauri/src/lib.rs::remove_from_watching`   |
+| `remove_from_viewed`     | `frontend/js/pages/root.js`                                               | `src-tauri/src/lib.rs::remove_from_viewed`     |
+| `remove_from_later`      | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                 | `src-tauri/src/lib.rs::remove_from_later`      |
+| `return_to_watching`     | `frontend/js/pages/root.js`                                               | `src-tauri/src/lib.rs::return_to_watching`     |
+| `get_init_conf`          | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::get_init_conf`          |
+| `save_init_conf`         | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::save_init_conf`         |
+| `get_data_stats`         | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::get_data_stats`         |
+| `clear_lampac_data`      | `frontend/js/pages/config.js`                                             | `src-tauri/src/lib.rs::clear_lampac_data`      |
+| `vlc_info`               | `frontend/js/components/player/vlc-bridge.js`                             | `src-tauri/src/vlc.rs::vlc_info`               |
+| `open_in_vlc`            | `frontend/js/components/player/vlc-bridge.js`                             | `src-tauri/src/vlc.rs::open_in_vlc`            |
+| `close_vlc_session`      | `frontend/js/components/player/vlc-bridge.js`                             | `src-tauri/src/vlc.rs::close_vlc_session`      |
 
 ### Events (Rust -> JS)
 
-| Event              | Rust emitter              | JS listener(s)                                |
-| ------------------ | ------------------------- | --------------------------------------------- |
-| `app-notify`       | `src-tauri/src/notify.rs` | `frontend/js/store.js`                        |
-| `lampac-log`       | `src-tauri/src/server.rs` | `frontend/js/store.js`                        |
-| `runtime-progress` | `src-tauri/src/lib.rs`    | `frontend/js/store.js`                        |
-| `server-status`    | `src-tauri/src/server.rs` | `frontend/js/store.js`                        |
-| `vlc:progress`     | `src-tauri/src/vlc.rs`    | `frontend/js/components/player/vlc-bridge.js` |
-| `vlc:exit`         | `src-tauri/src/vlc.rs`    | `frontend/js/components/player/vlc-bridge.js` |
+| Event              | Rust emitter                 | JS listener(s)                                |
+| ------------------ | ---------------------------- | --------------------------------------------- |
+| `app-notify`       | `src-tauri/src/notify.rs`    | `frontend/js/store.js`                        |
+| `deep-link`        | `src-tauri/src/deep_link.rs` | `frontend/js/store.js`                        |
+| `lampac-log`       | `src-tauri/src/server.rs`    | `frontend/js/store.js`                        |
+| `runtime-progress` | `src-tauri/src/lib.rs`       | `frontend/js/store.js`                        |
+| `server-status`    | `src-tauri/src/server.rs`    | `frontend/js/store.js`                        |
+| `vlc:progress`     | `src-tauri/src/vlc.rs`       | `frontend/js/components/player/vlc-bridge.js` |
+| `vlc:exit`         | `src-tauri/src/vlc.rs`       | `frontend/js/components/player/vlc-bridge.js` |
