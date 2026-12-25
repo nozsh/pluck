@@ -301,6 +301,14 @@ err_too_many_duplicates = "Слишком много дубликатов кад
 err_open_dir = "Не удалось открыть папку stills: {err}"
 err_unsupported_platform = "Открытие папки не поддерживается на этой платформе"
 
+[backend.external]
+err_invalid_url = "Некорректная внешняя ссылка"
+err_unsupported_scheme = "Неподдерживаемый протокол ссылки: {scheme}"
+err_open_url = "Не удалось открыть ссылку: {err}"
+err_prepare_license = "Не удалось подготовить файл лицензии: {err}"
+err_open_license = "Не удалось открыть файл лицензии: {err}"
+err_task_failed = "Не удалось выполнить открытие: {err}"
+
 [component.player.stills]
 btn_tooltip = "Сохранить кадр"
 notif_title = "Кадр сохранен"
