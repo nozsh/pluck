@@ -167,8 +167,8 @@ impl TmdbState {
             .await
             .map_err(|e| format_err(&e))?;
 
-        let key = extract_tmdb_key(&js)
-            .ok_or_else(|| i18n::t("backend.tmdb.err_api_key_missing"))?;
+        let key =
+            extract_tmdb_key(&js).ok_or_else(|| i18n::t("backend.tmdb.err_api_key_missing"))?;
 
         if let Ok(mut guard) = self.api_key.lock() {
             *guard = Some(key.clone());
@@ -297,10 +297,12 @@ impl TmdbState {
             &base_url,
             &api_key,
             &endpoint,
-            "append_to_response=credits,external_ids",
+            "append_to_response=credits,external_ids,translations",
             &err_ctx,
         )
         .await?;
+
+        let en_title = extract_english_title(&raw, media_type);
 
         // коллекции привязаны только к фильмам, для сериалов виджет "Из серии" не нужен
         let collection_id = if media_type == "movie" {
@@ -424,6 +426,7 @@ impl TmdbState {
             imdb_id,
             title,
             original_title,
+            en_title,
             tagline: raw.tagline.filter(|s| !s.is_empty()),
             year,
             rating: raw.vote_average.unwrap_or(0.0),
@@ -839,6 +842,7 @@ pub struct MediaDetails {
     pub imdb_id: Option<String>,
     pub title: String,
     pub original_title: String,
+    pub en_title: Option<String>,
     pub tagline: Option<String>,
     pub year: Option<String>,
     pub rating: f64,
@@ -868,6 +872,27 @@ struct TmdbNamed {
 #[derive(Debug, Deserialize)]
 struct TmdbExternalIds {
     imdb_id: Option<String>,
+}
+
+// блок переводов из append_to_response=translations для извлечения английского названия (tl в share)
+#[derive(Debug, Deserialize)]
+struct TmdbRawTranslations {
+    translations: Option<Vec<TmdbRawTranslation>>,
+}
+
+// отдельная запись перевода TMDB
+#[derive(Debug, Deserialize)]
+struct TmdbRawTranslation {
+    iso_639_1: Option<String>,
+    iso_3166_1: Option<String>,
+    data: Option<TmdbRawTranslationData>,
+}
+
+// поля названия внутри перевода TMDB (title для фильмов, name для сериалов)
+#[derive(Debug, Deserialize)]
+struct TmdbRawTranslationData {
+    title: Option<String>,
+    name: Option<String>,
 }
 
 // сырая запись актера в credits
@@ -922,6 +947,7 @@ struct TmdbRawDetails {
     credits: Option<TmdbRawCredits>,
     original_language: Option<String>,
     seasons: Option<Vec<TmdbRawSeason>>,
+    translations: Option<TmdbRawTranslations>,
     #[serde(default)]
     belongs_to_collection: Option<TmdbRawCollectionRef>,
 }
@@ -997,6 +1023,70 @@ pub struct SearchResponse {
     pub items: Vec<SearchResultItem>,
 }
 
+// извлекает английское название тайтла: при original_language=en берет оригинал, иначе ищет перевод en (US -> GB -> любой en)
+fn extract_english_title(raw: &TmdbRawDetails, media_type: &str) -> Option<String> {
+    if raw
+        .original_language
+        .as_deref()
+        .is_some_and(|lang| lang.eq_ignore_ascii_case("en"))
+    {
+        let orig = if media_type == "tv" {
+            raw.original_name
+                .as_deref()
+                .or(raw.original_title.as_deref())
+        } else {
+            raw.original_title
+                .as_deref()
+                .or(raw.original_name.as_deref())
+        };
+        if let Some(text) = orig.map(str::trim).filter(|s| !s.is_empty()) {
+            return Some(text.to_string());
+        }
+    }
+
+    let entries = raw
+        .translations
+        .as_ref()
+        .and_then(|t| t.translations.as_deref())?;
+
+    let mut best: Option<(u8, String)> = None;
+    for item in entries {
+        if !item
+            .iso_639_1
+            .as_deref()
+            .is_some_and(|lang| lang.eq_ignore_ascii_case("en"))
+        {
+            continue;
+        }
+        let Some(data) = item.data.as_ref() else {
+            continue;
+        };
+        let raw_name = if media_type == "tv" {
+            data.name.as_deref().or(data.title.as_deref())
+        } else {
+            data.title.as_deref().or(data.name.as_deref())
+        };
+        let Some(name) = raw_name.map(str::trim).filter(|s| !s.is_empty()) else {
+            continue;
+        };
+
+        let priority = match item.iso_3166_1.as_deref() {
+            Some(c) if c.eq_ignore_ascii_case("US") => 0,
+            Some(c) if c.eq_ignore_ascii_case("GB") => 1,
+            _ => 2,
+        };
+
+        if best.as_ref().is_none_or(|(p, _)| priority < *p) {
+            best = Some((priority, name.to_string()));
+            if priority == 0 {
+                break;
+            }
+        }
+    }
+
+    best.map(|(_, name)| name)
+}
+
 // выполняет GET к TMDB/CUB через прокси Lampac и разбирает JSON, единый путь для всех запросов
 async fn get_tmdb_json<T: DeserializeOwned>(
     client: &reqwest::Client,
@@ -1035,12 +1125,8 @@ async fn get_tmdb_json<T: DeserializeOwned>(
         .await
         .map_err(|e| format_err(&e))?;
 
-    serde_json::from_str(&body).map_err(|e| {
-        i18n::tf(
-            "backend.tmdb.err_json",
-            &[("ctx", &err_ctx), ("err", &e)],
-        )
-    })
+    serde_json::from_str(&body)
+        .map_err(|e| i18n::tf("backend.tmdb.err_json", &[("ctx", &err_ctx), ("err", &e)]))
 }
 
 // извлекает четырехзначный год из даты формата YYYY-MM-DD, некорректная или пустая дата дает None
