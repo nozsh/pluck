@@ -54,9 +54,8 @@ impl TempDirGuard {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         let dir = std::env::temp_dir().join(format!("pluck-update-{}-{nanos}", std::process::id()));
-        fs::create_dir_all(&dir).map_err(|e| {
-            i18n::tf("backend.updater.err_create_temp_dir", &[("err", &e)])
-        })?;
+        fs::create_dir_all(&dir)
+            .map_err(|e| i18n::tf("backend.updater.err_create_temp_dir", &[("err", &e)]))?;
         Ok(Self { path: dir })
     }
 
@@ -204,12 +203,7 @@ fn build_download_client() -> Result<reqwest::Client, String> {
         .user_agent(format!("pluck/{PKG_VERSION}"))
         .connect_timeout(Duration::from_secs(15))
         .build()
-        .map_err(|e| {
-            i18n::tf(
-                "backend.updater.err_create_download_client",
-                &[("err", &e)],
-            )
-        })
+        .map_err(|e| i18n::tf("backend.updater.err_create_download_client", &[("err", &e)]))
 }
 
 // вытаскивает тег из URL редиректа GitHub вида /releases/tag/<tag>
@@ -338,14 +332,11 @@ where
         .await
         .map_err(|e| i18n::tf("backend.updater.err_download_archive", &[("err", &e)]))?
         .error_for_status()
-        .map_err(|e| {
-            i18n::tf("backend.updater.err_archive_http_status", &[("err", &e)])
-        })?;
+        .map_err(|e| i18n::tf("backend.updater.err_archive_http_status", &[("err", &e)]))?;
 
     let total = resp.content_length();
-    let mut file = fs::File::create(dest).map_err(|e| {
-        i18n::tf("backend.updater.err_create_temp_archive", &[("err", &e)])
-    })?;
+    let mut file = fs::File::create(dest)
+        .map_err(|e| i18n::tf("backend.updater.err_create_temp_archive", &[("err", &e)]))?;
 
     let started = Instant::now();
     let mut last_emit = Instant::now() - Duration::from_secs(1);
@@ -412,12 +403,10 @@ fn extract_binary_from_archive(archive_path: &Path, out_bin: &Path) -> Result<()
             .path()
             .map_err(|e| i18n::tf("backend.updater.err_invalid_targz_path", &[("err", &e)]))?;
         if path.file_name().and_then(|n| n.to_str()) == Some(BINARY_NAME) {
-            let mut out = fs::File::create(out_bin).map_err(|e| {
-                i18n::tf("backend.updater.err_create_temp_binary", &[("err", &e)])
-            })?;
-            std::io::copy(&mut entry, &mut out).map_err(|e| {
-                i18n::tf("backend.updater.err_extract_binary", &[("err", &e)])
-            })?;
+            let mut out = fs::File::create(out_bin)
+                .map_err(|e| i18n::tf("backend.updater.err_create_temp_binary", &[("err", &e)]))?;
+            std::io::copy(&mut entry, &mut out)
+                .map_err(|e| i18n::tf("backend.updater.err_extract_binary", &[("err", &e)]))?;
             out.sync_all()
                 .map_err(|e| i18n::tf("backend.updater.err_sync_binary", &[("err", &e)]))?;
             return Ok(());
@@ -458,25 +447,23 @@ fn extract_binary_from_archive(archive_path: &Path, out_bin: &Path) -> Result<()
         .parent()
         .ok_or_else(|| i18n::t("backend.updater.err_extract_temp_dir"))?
         .join("extracted");
-    fs::create_dir_all(&extract_dir).map_err(|e| {
-        i18n::tf("backend.updater.err_create_extract_dir", &[("err", &e)])
-    })?;
+    fs::create_dir_all(&extract_dir)
+        .map_err(|e| i18n::tf("backend.updater.err_create_extract_dir", &[("err", &e)]))?;
 
     let file = fs::File::open(archive_path)
         .map_err(|e| i18n::tf("backend.updater.err_open_archive", &[("err", &e)]))?;
-    let mut archive =
-        zip::ZipArchive::new(file).map_err(|e| i18n::tf("backend.updater.err_read_zip", &[("err", &e)]))?;
+    let mut archive = zip::ZipArchive::new(file)
+        .map_err(|e| i18n::tf("backend.updater.err_read_zip", &[("err", &e)]))?;
     archive
         .extract(&extract_dir)
         .map_err(|e| i18n::tf("backend.updater.err_extract_zip", &[("err", &e)]))?;
 
-    let found = find_file_recursive(&extract_dir, BINARY_NAME)
-        .ok_or_else(|| {
-            i18n::tf(
-                "backend.updater.err_binary_not_found",
-                &[("name", &BINARY_NAME)],
-            )
-        })?;
+    let found = find_file_recursive(&extract_dir, BINARY_NAME).ok_or_else(|| {
+        i18n::tf(
+            "backend.updater.err_binary_not_found",
+            &[("name", &BINARY_NAME)],
+        )
+    })?;
 
     fs::rename(&found, out_bin)
         .or_else(|_| fs::copy(&found, out_bin).map(|_| ()))
@@ -559,9 +546,7 @@ where
 
     // пустой бинарник считаем ошибкой, чтобы не подменить рабочее приложение
     let size = fs::metadata(&extracted_bin)
-        .map_err(|e| {
-            i18n::tf("backend.updater.err_extracted_binary_meta", &[("err", &e)])
-        })?
+        .map_err(|e| i18n::tf("backend.updater.err_extracted_binary_meta", &[("err", &e)]))?
         .len();
     if size == 0 {
         return Err(i18n::t("backend.updater.err_extracted_binary_empty"));
@@ -598,9 +583,7 @@ fn replace_current_binary(extracted_bin: &Path, current_exe: &Path) -> Result<()
         use std::os::unix::fs::PermissionsExt;
         // на Unix сразу даем новому файлу права на исполнение
         fs::set_permissions(&staged_new, fs::Permissions::from_mode(0o755))
-            .map_err(|e| {
-                i18n::tf("backend.updater.err_set_exec_permissions", &[("err", &e)])
-            })?;
+            .map_err(|e| i18n::tf("backend.updater.err_set_exec_permissions", &[("err", &e)]))?;
     }
 
     #[cfg(target_os = "windows")]
@@ -628,7 +611,10 @@ fn replace_current_binary(extracted_bin: &Path, current_exe: &Path) -> Result<()
     {
         if let Err(e) = fs::rename(&staged_new, current_exe) {
             let _ = fs::remove_file(&staged_new);
-            return Err(i18n::tf("backend.updater.err_rename_binary", &[("err", &e)]));
+            return Err(i18n::tf(
+                "backend.updater.err_rename_binary",
+                &[("err", &e)],
+            ));
         }
     }
 
@@ -638,9 +624,8 @@ fn replace_current_binary(extracted_bin: &Path, current_exe: &Path) -> Result<()
 /// заменяет текущий бинарник и удаляет временную папку с остатками обновления; возвращает путь к новому бинарнику
 pub fn apply_prepared_update(prepared: PreparedUpdate) -> Result<PathBuf, String> {
     // захватываем путь до замены (на Linux /proc/self/exe после rename помечается "(deleted)")
-    let current_exe = std::env::current_exe().map_err(|e| {
-        i18n::tf("backend.updater.err_current_exe_path", &[("err", &e)])
-    })?;
+    let current_exe = std::env::current_exe()
+        .map_err(|e| i18n::tf("backend.updater.err_current_exe_path", &[("err", &e)]))?;
 
     replace_current_binary(&prepared.extracted_bin, &current_exe)?;
 
@@ -650,10 +635,15 @@ pub fn apply_prepared_update(prepared: PreparedUpdate) -> Result<PathBuf, String
     Ok(current_exe)
 }
 
-/// запускает обновленный бинарник с теми же аргументами командной строки
+/// запускает обновленный бинарник с аргументами командной строки, исключая deep-link URL
 pub fn spawn_restarted(exe_path: &Path) -> Result<(), String> {
     let mut cmd = Command::new(exe_path);
-    cmd.args(std::env::args_os().skip(1));
+    // отбрасываем pluck://, чтобы после самообновления не переоткрывалась старая ссылка
+    let args = std::env::args_os().skip(1).filter(|arg| {
+        let text = arg.to_string_lossy();
+        !crate::deep_link::is_deep_link_arg(&text)
+    });
+    cmd.args(args);
     cmd.spawn()
         .map_err(|e| i18n::tf("backend.updater.err_spawn_restarted", &[("err", &e)]))?;
     Ok(())

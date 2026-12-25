@@ -1,7 +1,8 @@
 // сборка Tauri-приложения Pluck: регистрация общего состояния, IPC-команд для фронтенда (frontend/js)
-// и связывание модулей runtime, server, single_instance, tmdb, sync, video, config, updater и vlc
+// и связывание модулей runtime, server, single_instance, deep_link, tmdb, sync, video, config, updater и vlc
 
 mod config;
+mod deep_link;
 mod i18n;
 mod notify;
 mod runtime;
@@ -96,6 +97,15 @@ where
 #[tauri::command]
 fn get_i18n_bundle() -> i18n::I18nBundlePayload {
     i18n::bundle_payload()
+}
+
+/// возвращает отложенный deep-link после холодного старта и помечает UI готовым к событиям deep-link (router.js)
+#[tauri::command]
+fn take_pending_deep_link(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, deep_link::DeepLinkState>,
+) -> Option<deep_link::DeepLinkTarget> {
+    state.take_pending(&app)
 }
 
 /// возвращает текущие версии .NET/Lampac, лимит версий, фазу сервера и версию приложения (store.js)
@@ -595,15 +605,30 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(single_instance)
+        .manage(deep_link::DeepLinkState::new())
         .manage(server::LampacState::default())
         .manage(tmdb::TmdbState::new())
         .manage(sync::SyncState::new())
         .setup(|app| {
-            // запускаем слушатель повторных запусков и фокусируем окно при их сигнале
+            // регистрируем протокол pluck:// на Windows в фоне
+            deep_link::register_protocol();
+
+            // разбираем deep-link из аргументов холодного старта и буферизуем до готовности фронтенда
+            let startup_args: Vec<String> = std::env::args_os()
+                .skip(1)
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect();
+            app.state::<deep_link::DeepLinkState>()
+                .handle_args(app.handle(), &startup_args);
+
+            // запускаем слушатель повторных запусков: поднимаем окно и передаем возможный deep-link
             let focus_handle = app.handle().clone();
             app.state::<single_instance::SingleInstanceState>()
-                .start_listener(move |_args| {
+                .start_listener(move |args| {
                     focus_main_window(&focus_handle);
+                    focus_handle
+                        .state::<deep_link::DeepLinkState>()
+                        .handle_args(&focus_handle, &args);
                 });
 
             // чистим оставшиеся после прошлого самообновления .old/.new файлы рядом с бинарником
@@ -623,6 +648,7 @@ pub fn run() {
         // регистрируем все IPC-команды, доступные фронтенду через invoke
         .invoke_handler(tauri::generate_handler![
             get_i18n_bundle,
+            take_pending_deep_link,
             get_runtime_status,
             get_server_logs,
             check_updates,
