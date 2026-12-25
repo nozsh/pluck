@@ -2552,7 +2552,7 @@ dependencies = [
 
 [[package]]
 name = "pluck"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "flate2",
  "icu_locale_core",
