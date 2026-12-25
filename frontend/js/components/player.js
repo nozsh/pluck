@@ -3,12 +3,7 @@
 // переход к следующей серии и передача воспроизведения в VLC
 import { invoke } from "../store.js";
 import { t } from "../i18n.js";
-import {
-  fmtClock,
-  setStatus,
-  buildVideoQuery,
-  formatTitleMeta,
-} from "../utils/media.js";
+import { fmtClock, setStatus, buildVideoQuery, formatTitleMeta } from "../utils/media.js";
 import { setNotificationFullscreen } from "./notifications.js";
 import {
   COMMIT_SEC_SAME,
@@ -23,11 +18,8 @@ import {
 } from "./player/progress.js";
 import { createSubtitlesController } from "./player/subtitles.js";
 import { createStreamEngine } from "./player/engines.js";
-import {
-  getVlcInfo,
-  openVlcSession,
-  closeVlcSession,
-} from "./player/vlc-bridge.js";
+import { createStillsController } from "./player/stills.js";
+import { getVlcInfo, openVlcSession, closeVlcSession } from "./player/vlc-bridge.js";
 
 // синхронизирует полноэкранный режим ArtPlayer с окном Tauri в обход проблем WebView2 на Windows
 async function syncTauriFullscreen(isFullscreen) {
@@ -157,8 +149,7 @@ export function createPlayer({
   let nextEpisodeTarget = null;
   let switchingEpisode = false;
 
-  const isValidSeq = (seq) =>
-    !isDestroyed() && el.modal.open && seq === playerNavSeq;
+  const isValidSeq = (seq) => !isDestroyed() && el.modal.open && seq === playerNavSeq;
 
   // все сообщения над плеером выводим в pre тем же стилем, что и ошибки
   function setPlayerStatus(state, text) {
@@ -223,11 +214,7 @@ export function createPlayer({
       return Promise.resolve();
     }
     // при запущенном VLC видео остановлено, поэтому блокируем play до возврата из VLC
-    if (
-      !currentStream?.url ||
-      playSession?.vlcHandedOff ||
-      activeModalVlcSessionId !== null
-    ) {
+    if (!currentStream?.url || playSession?.vlcHandedOff || activeModalVlcSessionId !== null) {
       return Promise.resolve();
     }
     const res = nativeVideoPlay();
@@ -248,6 +235,23 @@ export function createPlayer({
     getDash: engine.getDash,
   });
 
+  // контроллер сохранения кадров монтирует кнопку в панель ArtPlayer и вызывает stills.rs
+  const stillsCtrl = createStillsController({
+    art,
+    getDetails,
+    getPlaySession: () => playSession,
+    hasActiveStream: () => Boolean(currentStream?.url),
+    isVlcActive: () => Boolean(playSession?.vlcHandedOff) || activeModalVlcSessionId !== null,
+    isDestroyed,
+    exitFullscreen: async () => {
+      if (!isDestroyed() && art.fullscreen) {
+        art.fullscreen = false;
+      }
+      await syncTauriFullscreen(false);
+    },
+  });
+  stillsCtrl.mount();
+
   // коммитит текущую позицию <video> в Rust, если сессия не передана в VLC
   function flushSessionProgress(forceCompleted = false) {
     const s = playSession;
@@ -257,12 +261,8 @@ export function createPlayer({
     const payloadBase = buildWatchPayloadBase(details, getVideoFeed(), s);
 
     return commitWatchProgress(s, payloadBase, {
-      cur: Number.isFinite(videoEl.currentTime)
-        ? videoEl.currentTime
-        : s.lastKnownTime,
-      dur: Number.isFinite(videoEl.duration)
-        ? videoEl.duration
-        : s.lastKnownDuration,
+      cur: Number.isFinite(videoEl.currentTime) ? videoEl.currentTime : s.lastKnownTime,
+      dur: Number.isFinite(videoEl.duration) ? videoEl.duration : s.lastKnownDuration,
       forceCompleted,
       onSync: (updated) => {
         if (!isDestroyed()) onSyncUpdated(updated);
@@ -290,28 +290,17 @@ export function createPlayer({
       },
     });
 
-    subtitlesCtrl.loadExternal(
-      currentStream.subtitles,
-      currentStream.autoEnableSub,
-      seq,
-    );
+    subtitlesCtrl.loadExternal(currentStream.subtitles, currentStream.autoEnableSub, seq);
   }
 
   // обработчик явного выбора качества: при необходимости закрывает VLC,
   // проверяет новый URL через probe_stream и переоткрывает поток с той же позиции
-  function renderExplicitQualitiesFor(
-    qualities,
-    activeUrl,
-    subtitles,
-    autoEnableSub,
-  ) {
+  function renderExplicitQualitiesFor(qualities, activeUrl, subtitles, autoEnableSub) {
     engine.renderExplicitQualities(qualities, activeUrl, async (item) => {
       // переключаем качество с новым seq, чтобы отсечь устаревший ответ probe_stream
       const seq = ++playerNavSeq;
       const wasInVlc = activeModalVlcSessionId !== null;
-      const resumeAt = wasInVlc
-        ? playSession?.lastKnownTime || 0
-        : videoEl.currentTime || 0;
+      const resumeAt = wasInVlc ? playSession?.lastKnownTime || 0 : videoEl.currentTime || 0;
 
       if (wasInVlc) {
         const oldId = activeModalVlcSessionId;
@@ -321,10 +310,7 @@ export function createPlayer({
 
       setPlayerFootMeta(item.label);
       art.loading.show = true;
-      setPlayerStatus(
-        "busy",
-        t("component.player.switching_quality", { label: item.label }),
-      );
+      setPlayerStatus("busy", t("component.player.switching_quality", { label: item.label }));
 
       try {
         const probed = await invoke("probe_stream", { url: item.url });
@@ -340,12 +326,7 @@ export function createPlayer({
               preferredQuality: null,
             }
           : null;
-        renderExplicitQualitiesFor(
-          qualities,
-          item.url,
-          subtitles,
-          autoEnableSub,
-        );
+        renderExplicitQualitiesFor(qualities, item.url, subtitles, autoEnableSub);
 
         if (wasInVlc && vlcAvailable && currentStream?.url) {
           art.loading.show = false;
@@ -358,10 +339,7 @@ export function createPlayer({
       } catch (err) {
         if (!isValidSeq(seq)) return;
         art.loading.show = false;
-        setPlayerStatus(
-          "error",
-          t("component.player.err_switch_quality", { err }),
-        );
+        setPlayerStatus("error", t("component.player.err_switch_quality", { err }));
       }
     });
   }
@@ -384,24 +362,13 @@ export function createPlayer({
       if (!isValidSeq(seq)) return;
     }
 
-    const videoCur = Number.isFinite(videoEl.currentTime)
-      ? videoEl.currentTime
-      : 0;
-    const startTime =
-      videoCur >= 5
-        ? videoCur
-        : s.lastKnownTime >= 5
-          ? s.lastKnownTime
-          : s.savedTime || 0;
+    const videoCur = Number.isFinite(videoEl.currentTime) ? videoEl.currentTime : 0;
+    const startTime = videoCur >= 5 ? videoCur : s.lastKnownTime >= 5 ? s.lastKnownTime : s.savedTime || 0;
 
     const epTag =
-      s.season != null && s.episode != null
-        ? ` S${String(s.season).padStart(2, "0")}E${String(s.episode).padStart(2, "0")}`
-        : "";
+      s.season != null && s.episode != null ? ` S${String(s.season).padStart(2, "0")}E${String(s.episode).padStart(2, "0")}` : "";
     const metaTitle = `${details.title}${epTag} — ${s.src.voice} (${s.src.balancer})`;
-    const subtitleUrls = (currentStream.subtitles || [])
-      .map((sub) => sub?.url)
-      .filter(Boolean);
+    const subtitleUrls = (currentStream.subtitles || []).map((sub) => sub?.url).filter(Boolean);
 
     const vlcTarget = engine.getVlcTarget(currentStream);
 
@@ -432,11 +399,7 @@ export function createPlayer({
           if (!isDestroyed()) onSyncUpdated(updated);
         },
         onUiProgress: ({ time, duration, state, completed }) => {
-          if (
-            isDestroyed() ||
-            !el.modal.open ||
-            activeModalVlcSessionId !== res.session_id
-          ) {
+          if (isDestroyed() || !el.modal.open || activeModalVlcSessionId !== res.session_id) {
             return;
           }
           if (playSession === s) {
@@ -446,14 +409,8 @@ export function createPlayer({
           if (completed && !el.btnNextEp.hidden) {
             el.btnNextEp.classList.add("bp-btn--primary");
           }
-          const clock =
-            duration > 0
-              ? `${fmtClock(time)} / ${fmtClock(duration)}`
-              : fmtClock(time);
-          const stateLabel =
-            state === "paused"
-              ? t("component.player.vlc.state_paused")
-              : t("component.player.vlc.state_playing");
+          const clock = duration > 0 ? `${fmtClock(time)} / ${fmtClock(duration)}` : fmtClock(time);
+          const stateLabel = state === "paused" ? t("component.player.vlc.state_paused") : t("component.player.vlc.state_playing");
           setPlayerStatus(
             "ok",
             t("component.player.vlc.status_progress", {
@@ -463,11 +420,7 @@ export function createPlayer({
           );
         },
         onUiExit: ({ time, duration, progress }) => {
-          if (
-            isDestroyed() ||
-            !el.modal.open ||
-            activeModalVlcSessionId !== res.session_id
-          ) {
+          if (isDestroyed() || !el.modal.open || activeModalVlcSessionId !== res.session_id) {
             return;
           }
           activeModalVlcSessionId = null;
@@ -533,17 +486,11 @@ export function createPlayer({
 
   // вычисляет следующую серию в сезоне или первый эпизод следующего доступного сезона
   function getNextEpisodeTarget(season, episode) {
-    if (
-      getDetails()?.media_type !== "tv" ||
-      season == null ||
-      episode == null
-    ) {
+    if (getDetails()?.media_type !== "tv" || season == null || episode == null) {
       return null;
     }
 
-    const episodes = (getVideoFeed()?.episodes || [])
-      .slice()
-      .sort((a, b) => a - b);
+    const episodes = (getVideoFeed()?.episodes || []).slice().sort((a, b) => a - b);
     const nextInSeason = episodes.find((e) => e > episode);
     if (nextInSeason != null) {
       return { season, episode: nextInSeason, isNextSeason: false };
@@ -561,9 +508,7 @@ export function createPlayer({
   // выбирает источник для следующей серии, максимально сохраняя балансер, озвучку и raw_voice,
   // а затем перебирает preferred_voices из синхронизации
   function pickBestNextSource(sources, currentSrc, targetEpisode) {
-    const candidates = sources.filter(
-      (s) => s.episode === targetEpisode || s.episode === null,
-    );
+    const candidates = sources.filter((s) => s.episode === targetEpisode || s.episode === null);
     if (candidates.length === 0) return null;
     if (!currentSrc) return candidates[0];
 
@@ -573,12 +518,9 @@ export function createPlayer({
 
     const sameBal = (s) => (s.balancer || "").toLowerCase() === balLow;
     const sameVoice = (s) => (s.voice || "").toLowerCase() === voiceLow;
-    const sameRaw = (s) =>
-      Boolean(rawLow) && (s.raw_voice || "").toLowerCase() === rawLow;
+    const sameRaw = (s) => Boolean(rawLow) && (s.raw_voice || "").toLowerCase() === rawLow;
 
-    let found = candidates.find(
-      (s) => sameBal(s) && sameVoice(s) && sameRaw(s),
-    );
+    let found = candidates.find((s) => sameBal(s) && sameVoice(s) && sameRaw(s));
     if (found) return found;
 
     found = candidates.find((s) => sameBal(s) && sameVoice(s));
@@ -594,8 +536,7 @@ export function createPlayer({
     for (const pref of prefVoices) {
       const pLow = pref.toLowerCase();
       found =
-        candidates.find((s) => sameBal(s) && s.voice.toLowerCase() === pLow) ||
-        candidates.find((s) => s.voice.toLowerCase() === pLow);
+        candidates.find((s) => sameBal(s) && s.voice.toLowerCase() === pLow) || candidates.find((s) => s.voice.toLowerCase() === pLow);
       if (found) return found;
     }
 
@@ -615,9 +556,7 @@ export function createPlayer({
 
     const sTag = `S${String(nextEpisodeTarget.season).padStart(2, "0")}`;
     const eTag = `E${String(nextEpisodeTarget.episode).padStart(2, "0")}`;
-    el.btnNextEp.textContent = nextEpisodeTarget.isNextSeason
-      ? `${sTag}${eTag} ⏭`
-      : t("component.player.next_episode", { episode: eTag });
+    el.btnNextEp.textContent = nextEpisodeTarget.isNextSeason ? `${sTag}${eTag} ⏭` : t("component.player.next_episode", { episode: eTag });
     el.btnNextEp.disabled = false;
     el.btnNextEp.hidden = false;
   }
@@ -661,10 +600,7 @@ export function createPlayer({
         el.playerTitle.textContent = t("component.player.loading_season", {
           season: sTag,
         });
-        setPlayerStatus(
-          "busy",
-          t("component.player.searching_season_sources", { season: sTag }),
-        );
+        setPlayerStatus("busy", t("component.player.searching_season_sources", { season: sTag }));
 
         const newFeed = await invoke("get_video_sources", {
           query: buildVideoQuery(details, target.season),
@@ -673,33 +609,21 @@ export function createPlayer({
 
         if (!newFeed.sources || newFeed.sources.length === 0) {
           art.loading.show = false;
-          setPlayerStatus(
-            "error",
-            t("component.player.err_no_season_sources", { season: sTag }),
-          );
+          setPlayerStatus("error", t("component.player.err_no_season_sources", { season: sTag }));
           return;
         }
 
         targetFeed = newFeed;
         if (newFeed.episodes.length > 0) {
-          targetEpisode = newFeed.episodes.includes(1)
-            ? 1
-            : newFeed.episodes[0];
+          targetEpisode = newFeed.episodes.includes(1) ? 1 : newFeed.episodes[0];
         }
       }
 
-      const nextSrc = pickBestNextSource(
-        targetFeed?.sources || [],
-        currentSrc,
-        targetEpisode,
-      );
+      const nextSrc = pickBestNextSource(targetFeed?.sources || [], currentSrc, targetEpisode);
       if (!nextSrc) {
         art.loading.show = false;
         const tag = `S${String(target.season).padStart(2, "0")}E${String(targetEpisode).padStart(2, "0")}`;
-        setPlayerStatus(
-          "error",
-          t("component.player.err_no_source_next", { tag }),
-        );
+        setPlayerStatus("error", t("component.player.err_no_source_next", { tag }));
         return;
       }
 
@@ -746,8 +670,7 @@ export function createPlayer({
 
     const shouldSaveNow =
       (completed && !s.completedSent && s.playedSeconds >= COMMIT_SEC_SAME) ||
-      (s.playedSeconds >= s.commitThreshold &&
-        Date.now() - s.lastSaveAt >= SAVE_INTERVAL_MS);
+      (s.playedSeconds >= s.commitThreshold && Date.now() - s.lastSaveAt >= SAVE_INTERVAL_MS);
 
     if (shouldSaveNow) {
       flushSessionProgress(completed);
@@ -827,8 +750,7 @@ export function createPlayer({
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
     // пока видео отдано в VLC, оставляем только переход на следующую серию
-    const vlcActive =
-      Boolean(playSession?.vlcHandedOff) || activeModalVlcSessionId !== null;
+    const vlcActive = Boolean(playSession?.vlcHandedOff) || activeModalVlcSessionId !== null;
     if (vlcActive && !(e.code === "KeyN" && e.shiftKey)) return;
 
     const step = e.shiftKey ? 30 : 10;
@@ -932,19 +854,8 @@ export function createPlayer({
     const season = mediaType === "tv" ? selSeason : null;
     const episode = mediaType === "tv" ? selEpisode : null;
     const titleSync = getTitleSync();
-    const savedTime = getSavedTimecodeFor(
-      titleSync,
-      mediaType,
-      season,
-      episode,
-    );
-    const sameAsActive = isSameAsActiveSlot(
-      titleSync,
-      mediaType,
-      src,
-      season,
-      episode,
-    );
+    const savedTime = getSavedTimecodeFor(titleSync, mediaType, season, episode);
+    const sameAsActive = isSameAsActiveSlot(titleSync, mediaType, src, season, episode);
 
     activeModalVlcSessionId = null;
     currentStream = null;
@@ -968,10 +879,7 @@ export function createPlayer({
 
     updateNextEpisodeButton(season, episode);
 
-    const epTag =
-      season != null && episode != null
-        ? ` · S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}`
-        : "";
+    const epTag = season != null && episode != null ? ` · S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : "";
     el.playerTitle.textContent = `${src.balancer} // ${src.voice}${epTag}`;
     setPlayerFootMeta(src.quality);
     engine.resetExplicitQualities();
@@ -1014,17 +922,10 @@ export function createPlayer({
         : null;
       updateVlcButton();
 
-      renderExplicitQualitiesFor(
-        resolved.qualities,
-        resolved.url,
-        resolved.subtitles,
-        autoEnableSub,
-      );
+      renderExplicitQualitiesFor(resolved.qualities, resolved.url, resolved.subtitles, autoEnableSub);
 
       const isBadResponse =
-        (resolved.status && resolved.status >= 400) ||
-        (resolved.content_type &&
-          resolved.content_type.toLowerCase().includes("text/html"));
+        (resolved.status && resolved.status >= 400) || (resolved.content_type && resolved.content_type.toLowerCase().includes("text/html"));
 
       // при переходе серии из VLC открываем новый поток сразу в VLC, если ответ валиден
       if (openInVlc && vlcAvailable && currentStream?.url && !isBadResponse) {
@@ -1060,6 +961,7 @@ export function createPlayer({
     currentStream = null;
     engine.stop();
     subtitlesCtrl.destroy();
+    stillsCtrl.destroy();
     syncTauriFullscreen(false);
     setNotificationFullscreen(false);
     if (el.modal.open) el.modal.close();

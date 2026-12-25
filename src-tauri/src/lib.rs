@@ -8,6 +8,7 @@ mod notify;
 mod runtime;
 mod server;
 mod single_instance;
+mod stills;
 mod sync;
 mod tmdb;
 mod updater;
@@ -686,6 +687,8 @@ pub fn run() {
             vlc::vlc_info,
             vlc::open_in_vlc,
             vlc::close_vlc_session,
+            stills::save_still,
+            stills::open_stills_dir,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

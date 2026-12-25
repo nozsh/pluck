@@ -291,6 +291,28 @@ err_spawn = "Не удалось запустить VLC ({path}): {err}"
 [backend.deep_link]
 err_invalid = "Некорректная ссылка Pluck"
 
+[backend.stills]
+err_invalid_payload = "Некорректные данные изображения для сохранения кадра"
+err_invalid_png = "Получен поврежденный PNG-файл"
+err_payload_too_large = "Размер кадра превышает допустимый лимит"
+err_create_dir = "Не удалось создать папку stills: {err}"
+err_write_file = "Не удалось сохранить кадр: {err}"
+err_too_many_duplicates = "Слишком много дубликатов кадра с таким именем"
+err_open_dir = "Не удалось открыть папку stills: {err}"
+err_unsupported_platform = "Открытие папки не поддерживается на этой платформе"
+
+[component.player.stills]
+btn_tooltip = "Сохранить кадр"
+notif_title = "Кадр сохранен"
+notif_desc = "{file} ({width}×{height})"
+action_show = "Показать"
+err_vlc_active = "Сохранение кадра недоступно во время воспроизведения в VLC"
+err_not_ready = "Кадр видео еще не готов"
+err_cors = "Не удалось захватить кадр из-за ограничений CORS источника"
+err_capture = "Не удалось сохранить кадр: {err}"
+err_ipc_unavailable = "Интерфейс сохранения недоступен"
+err_open_dir = "Не удалось открыть папку stills: {err}"
+
 [util.media]
 seasons_short = "{count} сез."
 episodes_short = "{count} эп."
