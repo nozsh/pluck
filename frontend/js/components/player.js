@@ -19,6 +19,7 @@ import {
 import { createSubtitlesController } from "./player/subtitles.js";
 import { createStreamEngine } from "./player/engines.js";
 import { createStillsController } from "./player/stills.js";
+import { createShazamController } from "./player/shazam.js";
 import { getVlcInfo, openVlcSession, closeVlcSession } from "./player/vlc-bridge.js";
 
 // синхронизирует полноэкранный режим ArtPlayer с окном Tauri в обход проблем WebView2 на Windows
@@ -252,6 +253,24 @@ export function createPlayer({
   });
   stillsCtrl.mount();
 
+  // контроллер распознавания музыки (Shazam): кнопка слева от кадра, волна/сияние и интеграция с VLC
+  const shazamCtrl = createShazamController({
+    art,
+    stageWrapEl: el.playerMount?.closest("#player-stage-wrap") || el.playerMount?.parentElement,
+    getCurrentStreamUrl: () => currentStream?.url || "",
+    hasActiveStream: () => Boolean(currentStream?.url),
+    isVlcActive: () => Boolean(playSession?.vlcHandedOff) || activeModalVlcSessionId !== null,
+    getActiveVlcSessionId: () => activeModalVlcSessionId,
+    isDestroyed,
+    exitFullscreen: async () => {
+      if (!isDestroyed() && art.fullscreen) {
+        art.fullscreen = false;
+      }
+      await syncTauriFullscreen(false);
+    },
+  });
+  shazamCtrl.mount();
+
   // коммитит текущую позицию <video> в Rust, если сессия не передана в VLC
   function flushSessionProgress(forceCompleted = false) {
     const s = playSession;
@@ -299,6 +318,7 @@ export function createPlayer({
     engine.renderExplicitQualities(qualities, activeUrl, async (item) => {
       // переключаем качество с новым seq, чтобы отсечь устаревший ответ probe_stream
       const seq = ++playerNavSeq;
+      shazamCtrl.reset();
       const wasInVlc = activeModalVlcSessionId !== null;
       const resumeAt = wasInVlc ? playSession?.lastKnownTime || 0 : videoEl.currentTime || 0;
 
@@ -378,6 +398,7 @@ export function createPlayer({
     try {
       await new Promise((r) => requestAnimationFrame(r));
       if (!isValidSeq(seq)) return;
+      shazamCtrl.reset();
       engine.stop();
 
       const payloadBase = buildWatchPayloadBase(details, getVideoFeed(), s);
@@ -574,6 +595,7 @@ export function createPlayer({
     const wasInVlc = activeModalVlcSessionId !== null;
     const prevVlcId = activeModalVlcSessionId;
     const seq = ++playerNavSeq;
+    shazamCtrl.reset();
 
     switchingEpisode = true;
     activeModalVlcSessionId = null;
@@ -828,6 +850,7 @@ export function createPlayer({
 
   // при закрытии окна фиксируем прогресс, останавливаем движок и выходим из fullscreen
   el.modal.addEventListener("close", () => {
+    shazamCtrl.reset();
     clearClickToggleTimer();
     playerNavSeq += 1;
     activeModalVlcSessionId = null;
@@ -854,6 +877,7 @@ export function createPlayer({
   // разрешает поток через resolve_video_stream и запускает его в браузере или сразу в VLC
   async function open(src, { openInVlc = false } = {}) {
     const seq = ++playerNavSeq;
+    shazamCtrl.reset();
     const { season: selSeason, episode: selEpisode } = getSelection();
     const season = mediaType === "tv" ? selSeason : null;
     const episode = mediaType === "tv" ? selEpisode : null;
@@ -966,6 +990,7 @@ export function createPlayer({
     engine.stop();
     subtitlesCtrl.destroy();
     stillsCtrl.destroy();
+    shazamCtrl.destroy();
     syncTauriFullscreen(false);
     setNotificationFullscreen(false);
     if (el.modal.open) el.modal.close();

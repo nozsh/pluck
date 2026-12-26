@@ -155,6 +155,11 @@ export function invalidateLaterList() {
   invalidateCachedList("laterList");
 }
 
+// уведомляет подписчиков (поповер истории в шапке и config.js) об изменении shazam.db
+export function notifyShazamHistoryChanged(track = null) {
+  emit("shazam-history-changed", track);
+}
+
 let initialized = false;
 
 // поднимает буфер get_server_logs и подписывается на события Rust (lampac-log, runtime-progress, server-status, app-notify, deep-link)
@@ -177,6 +182,7 @@ export async function initStore() {
   await listen("server-status", () => refreshStatus());
   await listen("app-notify", (e) => emit("notify", e.payload));
   await listen("deep-link", (e) => emit("deep-link", e.payload));
+  await listen("shazam:stage", (e) => emit("shazam-stage", e.payload));
 
   await refreshStatus();
 }
