@@ -138,6 +138,7 @@ export function createShazamController({
   let recognizing = false;
   let activeInVlc = false;
   let activeRunSeq = 0;
+  let controlsPinned = false;
 
   // состояние визуальных эффектов ArtPlayer: "idle" | "recognizing" | "success" | "fail"
   let fxState = "idle";
@@ -232,12 +233,29 @@ export function createShazamController({
     return true;
   }
 
-  // закрепляет панель управления ArtPlayer на время распознавания без вмешательства в таймеры ArtPlayer
-  function setControlsPinned(pinned) {
+  // не даем автоскрытию ArtPlayer снять .art-control-show, пока панель закреплена
+  function handleArtControlToggle(visible) {
+    if (visible || !controlsPinned || isDestroyed()) return;
+    queueMicrotask(() => {
+      if (controlsPinned && !isDestroyed()) {
+        art.controls.show = true;
+      }
+    });
+  }
+
+  art.on("control", handleArtControlToggle);
+
+  // закрепляет панель управления ArtPlayer на время распознавания и перезапускает ее таймер при отпускании
+  function setControlsPinned(pinned, { refreshAutoHide = false } = {}) {
     if (!playerEl) return;
-    playerEl.classList.toggle("pluck-shazam-pin-controls", pinned);
-    if (pinned) {
+    controlsPinned = Boolean(pinned);
+    playerEl.classList.toggle("pluck-shazam-pin-controls", controlsPinned);
+    if (controlsPinned) {
       art.controls.show = true;
+    } else if (refreshAutoHide && !isDestroyed()) {
+      // возвращаем штатный отсчет автоскрытия после показа обычной полосы прогресса
+      art.controls.show = true;
+      playerEl.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
     }
   }
 
@@ -430,7 +448,7 @@ export function createShazamController({
   }
 
   // полностью останавливает rAF-цикл и возвращает ArtPlayer к штатному виду
-  function stopVisualFxImmediately() {
+  function stopVisualFxImmediately({ refreshAutoHide = false } = {}) {
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -439,7 +457,7 @@ export function createShazamController({
     waveAmp = 0;
     glowAlpha = 0;
     playerEl?.classList.remove("pluck-shazam-wave-active");
-    setControlsPinned(false);
+    setControlsPinned(false, { refreshAutoHide });
     if (waveSvg) {
       waveSvg.hidden = true;
       waveSvg.style.opacity = "0";
@@ -492,7 +510,7 @@ export function createShazamController({
       renderGlow();
 
       if (elapsed >= fadeStart + RESULT_FADE_MS && glowAlpha <= 0.004) {
-        stopVisualFxImmediately();
+        stopVisualFxImmediately({ refreshAutoHide: true });
         return;
       }
 
@@ -781,6 +799,7 @@ export function createShazamController({
   function destroy() {
     reset();
     unsubStage();
+    art.off?.("control", handleArtControlToggle);
     if (art?.controls?.[SHAZAM_CONTROL_NAME]) {
       art.controls.remove(SHAZAM_CONTROL_NAME);
     }

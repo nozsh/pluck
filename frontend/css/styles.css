@@ -962,6 +962,7 @@ header.bp-topbar {
 .art-video-player.pluck-shazam-pin-controls .art-bottom {
   opacity: 1 !important;
   visibility: visible !important;
+  transform: none !important;
   pointer-events: none !important;
 }
 
