@@ -77,11 +77,7 @@ pub fn validate_init_conf(content: &str) -> Result<(), String> {
     let parsed: serde_json::Value = serde_json::from_str(content).map_err(|e| {
         i18n::tf(
             "backend.config.err_invalid_json",
-            &[
-                ("line", &e.line()),
-                ("col", &e.column()),
-                ("err", &e),
-            ],
+            &[("line", &e.line()), ("col", &e.column()), ("err", &e)],
         )
     })?;
 
@@ -171,9 +167,8 @@ fn atomic_write_via_tmp(target: &Path, content: &str) -> Result<(), String> {
                 &[("path", &os_tmp.display()), ("err", &e)],
             )
         })?;
-        f.write_all(content.as_bytes()).map_err(|e| {
-            i18n::tf("backend.config.err_write_temp_file", &[("err", &e)])
-        })?;
+        f.write_all(content.as_bytes())
+            .map_err(|e| i18n::tf("backend.config.err_write_temp_file", &[("err", &e)]))?;
         // sync_all перед rename гарантирует, что данные уже сброшены на диск
         f.sync_all()
             .map_err(|e| i18n::tf("backend.config.err_sync_temp_file", &[("err", &e)]))?;
@@ -192,18 +187,14 @@ fn atomic_write_via_tmp(target: &Path, content: &str) -> Result<(), String> {
             let same_fs_tmp = parent.join(format!(".init.conf.{pid}.{stamp}.tmp"));
 
             let res = (|| -> Result<(), String> {
-                fs::copy(&os_tmp, &same_fs_tmp).map_err(|e| {
-                    i18n::tf("backend.config.err_copy_from_os_tmp", &[("err", &e)])
-                })?;
+                fs::copy(&os_tmp, &same_fs_tmp)
+                    .map_err(|e| i18n::tf("backend.config.err_copy_from_os_tmp", &[("err", &e)]))?;
                 let f = fs::OpenOptions::new()
                     .write(true)
                     .open(&same_fs_tmp)
-                    .map_err(|e| {
-                        i18n::tf("backend.config.err_open_temp_file", &[("err", &e)])
-                    })?;
-                f.sync_all().map_err(|e| {
-                    i18n::tf("backend.config.err_sync_staged_file", &[("err", &e)])
-                })?;
+                    .map_err(|e| i18n::tf("backend.config.err_open_temp_file", &[("err", &e)]))?;
+                f.sync_all()
+                    .map_err(|e| i18n::tf("backend.config.err_sync_staged_file", &[("err", &e)]))?;
                 drop(f);
                 fs::rename(&same_fs_tmp, target).map_err(|e| {
                     i18n::tf(
@@ -405,7 +396,10 @@ pub fn clear_data_scope(scope: &str) -> Result<String, String> {
         }
         "database" => {
             let n = empty_dir_contents(&root.join("database"))?;
-            Ok(i18n::tf("backend.config.cleared_database", &[("count", &n)]))
+            Ok(i18n::tf(
+                "backend.config.cleared_database",
+                &[("count", &n)],
+            ))
         }
         "all" => {
             if !root.exists() {
@@ -464,4 +458,27 @@ pub fn clear_data_scope(scope: &str) -> Result<String, String> {
             &[("scope", &other)],
         )),
     }
+}
+
+/// читает список прокси из proxy.list в пользовательском config/init.conf для клиента Shazam
+pub fn read_proxy_list() -> Vec<String> {
+    let Ok(raw) = read_init_conf() else {
+        return Vec::new();
+    };
+    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return Vec::new();
+    };
+    parsed
+        .get("proxy")
+        .and_then(|p| p.get("list"))
+        .and_then(|l| l.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
 }

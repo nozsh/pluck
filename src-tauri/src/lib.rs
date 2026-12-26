@@ -8,6 +8,7 @@ mod i18n;
 mod notify;
 mod runtime;
 mod server;
+mod shazam;
 mod single_instance;
 mod stills;
 mod sync;
@@ -613,6 +614,7 @@ pub fn run() {
         .manage(server::LampacState::default())
         .manage(tmdb::TmdbState::new())
         .manage(sync::SyncState::new())
+        .manage(shazam::ShazamState::new())
         .setup(|app| {
             // регистрируем протокол pluck:// на Windows в фоне
             deep_link::register_protocol();
@@ -694,6 +696,14 @@ pub fn run() {
             stills::open_stills_dir,
             external::open_external_url,
             external::open_license,
+            vlc::vlc_prepare_shazam,
+            shazam::shazam_recognize,
+            shazam::shazam_cancel,
+            shazam::shazam_list_tracks,
+            shazam::shazam_delete_track,
+            shazam::shazam_clear_history,
+            shazam::shazam_get_settings,
+            shazam::shazam_set_settings,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
@@ -702,6 +712,7 @@ pub fn run() {
             if let RunEvent::Exit = event {
                 let state = app_handle.state::<server::LampacState>();
                 let _ = state.stop(None);
+                app_handle.state::<shazam::ShazamState>().cancel_current();
                 app_handle
                     .state::<single_instance::SingleInstanceState>()
                     .release();

@@ -20,10 +20,14 @@ use crate::i18n;
 static SESSION_SEQ: AtomicU64 = AtomicU64::new(1);
 static ACTIVE_SESSIONS: OnceLock<Mutex<HashMap<u64, SessionControl>>> = OnceLock::new();
 
-// флаги отмены и завершения фоновой задачи сессии VLC
+// флаги отмены и завершения фоновой задачи сессии VLC плюс данные для HTTP-управления
 struct SessionControl {
     cancel: Arc<AtomicBool>,
     done: Arc<AtomicBool>,
+    stream_url: String,
+    headers: HashMap<String, String>,
+    status_url: String,
+    password: String,
 }
 
 // при удалении помечает сессию завершенной и убирает ее из реестра
@@ -46,8 +50,14 @@ fn active_sessions() -> &'static Mutex<HashMap<u64, SessionControl>> {
     ACTIVE_SESSIONS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-// создает управляющие флаги новой сессии и кладет их в реестр
-fn register_session(session_id: u64) -> (Arc<AtomicBool>, Arc<AtomicBool>) {
+// создает управляющие флаги новой сессии и кладет их в реестр вместе с параметрами HTTP-интерфейса
+fn register_session(
+    session_id: u64,
+    stream_url: String,
+    headers: HashMap<String, String>,
+    status_url: String,
+    password: String,
+) -> (Arc<AtomicBool>, Arc<AtomicBool>) {
     let cancel = Arc::new(AtomicBool::new(false));
     let done = Arc::new(AtomicBool::new(false));
     if let Ok(mut map) = active_sessions().lock() {
@@ -56,6 +66,10 @@ fn register_session(session_id: u64) -> (Arc<AtomicBool>, Arc<AtomicBool>) {
             SessionControl {
                 cancel: cancel.clone(),
                 done: done.clone(),
+                stream_url,
+                headers,
+                status_url,
+                password,
             },
         );
     }
@@ -175,6 +189,14 @@ pub struct VlcExitEvent {
     pub time: f64,
     pub duration: f64,
     pub finished: bool,
+}
+
+/// данные активной VLC-сессии для запуска распознавания Shazam из фронтенда
+#[derive(Debug, Clone, Serialize)]
+pub struct VlcShazamContext {
+    pub stream_url: String,
+    pub headers: HashMap<String, String>,
+    pub time: f64,
 }
 
 // ищет исполняемый файл в директориях PATH
@@ -422,9 +444,8 @@ fn resolve_vlc(custom_path: Option<&str>) -> Result<VlcCandidate, String> {
 
 // подбирает свободный локальный порт: биндит 127.0.0.1:0 и сразу освобождает
 fn pick_free_port() -> Result<u16, String> {
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| {
-        i18n::tf("backend.vlc.err_pick_free_port", &[("err", &e)])
-    })?;
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|e| i18n::tf("backend.vlc.err_pick_free_port", &[("err", &e)]))?;
     let port = listener
         .local_addr()
         .map_err(|e| i18n::tf("backend.vlc.err_get_port", &[("err", &e)]))?
@@ -579,14 +600,12 @@ pub fn open_in_vlc(app: AppHandle, req: VlcOpenRequest) -> Result<VlcLaunchResul
         .stdout(Stdio::null())
         .stderr(Stdio::null());
 
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| {
-            i18n::tf(
-                "backend.vlc.err_spawn",
-                &[("path", &candidate.display_path), ("err", &e)],
-            )
-        })?;
+    let mut child = cmd.spawn().map_err(|e| {
+        i18n::tf(
+            "backend.vlc.err_spawn",
+            &[("path", &candidate.display_path), ("err", &e)],
+        )
+    })?;
 
     let vlc_path = candidate.display_path.clone();
     #[cfg(target_os = "linux")]
@@ -594,20 +613,45 @@ pub fn open_in_vlc(app: AppHandle, req: VlcOpenRequest) -> Result<VlcLaunchResul
     #[cfg(not(target_os = "linux"))]
     let is_flatpak = false;
 
-    let (cancel, done) = register_session(session_id);
+    let status_url = format!("http://127.0.0.1:{port}/requests/status.json");
+    let mut vlc_headers = HashMap::new();
+    if let Some(referer) = req
+        .referer
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        vlc_headers.insert("Referer".to_string(), referer.to_string());
+    }
+    if let Some(ua) = req
+        .user_agent
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        vlc_headers.insert("User-Agent".to_string(), ua.to_string());
+    }
+
+    let (cancel, done) = register_session(
+        session_id,
+        url.to_string(),
+        vlc_headers,
+        status_url.clone(),
+        password.clone(),
+    );
 
     tauri::async_runtime::spawn(async move {
         let _guard = SessionGuard { session_id, done };
 
         let client = match reqwest::Client::builder()
             .timeout(Duration::from_secs(2))
+            .no_proxy()
             .build()
         {
             Ok(c) => c,
             Err(_) => return,
         };
 
-        let status_url = format!("http://127.0.0.1:{port}/requests/status.json");
         // для HLS при старте дальше 10 секунд VLC иногда игнорирует --start-time, поэтому перематываем через HTTP
         let mut need_hls_seek = start_time >= 10.0;
         let mut last_time = 0.0_f64;
@@ -769,5 +813,73 @@ pub fn open_in_vlc(app: AppHandle, req: VlcOpenRequest) -> Result<VlcLaunchResul
     Ok(VlcLaunchResult {
         session_id,
         vlc_path,
+    })
+}
+
+/// получает живой таймкод и URL активной сессии VLC и снимает ее с паузы перед захватом Shazam
+#[tauri::command]
+pub async fn vlc_prepare_shazam(session_id: u64) -> Result<VlcShazamContext, String> {
+    let (stream_url, headers, status_url, password) = {
+        let map = active_sessions()
+            .lock()
+            .map_err(|_| i18n::t("backend.vlc.err_session_not_found"))?;
+        let ctrl = map
+            .get(&session_id)
+            .ok_or_else(|| i18n::t("backend.vlc.err_session_not_found"))?;
+        (
+            ctrl.stream_url.clone(),
+            ctrl.headers.clone(),
+            ctrl.status_url.clone(),
+            ctrl.password.clone(),
+        )
+    };
+
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(2))
+        .build()
+        .map_err(|e| i18n::tf("backend.vlc.err_http_query", &[("err", &e)]))?;
+
+    let resp = client
+        .get(&status_url)
+        .basic_auth("", Some(&password))
+        .send()
+        .await
+        .map_err(|e| i18n::tf("backend.vlc.err_http_query", &[("err", &e)]))?;
+
+    let text = resp
+        .text()
+        .await
+        .map_err(|e| i18n::tf("backend.vlc.err_http_query", &[("err", &e)]))?;
+    let json: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|e| i18n::tf("backend.vlc.err_http_query", &[("err", &e)]))?;
+
+    let state = json.get("state").and_then(|v| v.as_str()).unwrap_or("");
+    let length = json.get("length").and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let raw_time = json.get("time").and_then(|v| v.as_f64()).unwrap_or(-1.0);
+    let position = json.get("position").and_then(|v| v.as_f64()).unwrap_or(0.0);
+
+    let time = if raw_time >= 0.0 {
+        raw_time
+    } else if length > 0.0 && position > 0.0 {
+        position * length
+    } else {
+        0.0
+    };
+
+    // если VLC стоит на паузе, снимаем паузу, чтобы аудио играло синхронно с захватом вперед
+    if state == "paused" {
+        let resume_url = format!("{status_url}?command=pl_pause");
+        let _ = client
+            .get(&resume_url)
+            .basic_auth("", Some(&password))
+            .send()
+            .await;
+    }
+
+    Ok(VlcShazamContext {
+        stream_url,
+        headers,
+        time,
     })
 }
