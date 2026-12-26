@@ -3,6 +3,7 @@
 import { initStore, subscribe, store, invoke } from "./store.js";
 import { initI18n, applyI18n, t } from "./i18n.js";
 import { initNotifications, notify } from "./components/notifications.js";
+import { initShazamHistory } from "./components/shazam-history.js";
 
 const viewEl = document.getElementById("view");
 const serverBadgeEl = document.getElementById("global-server-state");
@@ -338,6 +339,7 @@ initI18n()
   .then(() => {
     applyI18n(document);
     initNotifications();
+    initShazamHistory();
     return initStore();
   })
   .then(async () => {

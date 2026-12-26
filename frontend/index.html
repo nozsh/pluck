@@ -50,6 +50,60 @@
         >
           ↑
         </button>
+
+        <div class="shazam-topbar" id="shazam-history-wrap">
+          <button
+            id="btn-shazam-history"
+            class="bp-btn bp-btn--sm bp-btn--icon shazam-topbar__btn"
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-controls="shazam-history-popover"
+            data-i18n-title="topbar.shazam_history"
+            data-i18n-aria="topbar.shazam_history"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                fill="currentColor"
+                fill-rule="evenodd"
+                d="M11.164 4.414a2 2 0 0 0-2.828-2.828l-4.25 4.25a7.303 7.303 0 1 0 10.328 10.328l1.25-1.25a2 2 0 0 0-2.828-2.828l-1.25 1.25a3.303 3.303 0 1 1-4.672-4.672zm8.75 3.422a7.303 7.303 0 0 0-10.328 0l-1.25 1.25a2 2 0 0 0 2.828 2.828l1.25-1.25a3.303 3.303 0 1 1 4.672 4.672l-4.25 4.25a2 2 0 1 0 2.828 2.828l4.25-4.25a7.303 7.303 0 0 0 0-10.328"
+                clip-rule="evenodd"
+              />
+            </svg>
+          </button>
+
+          <section
+            id="shazam-history-popover"
+            class="shazam-popover bp-panel"
+            role="dialog"
+            data-i18n-aria="component.shazam_history.title"
+            hidden
+          >
+            <header class="bp-panel-head shazam-popover__head">
+              <span class="bp-panel-title" data-i18n="component.shazam_history.title"></span>
+              <span id="shazam-history-count" class="bp-meta bp-tabular">0</span>
+            </header>
+
+            <div class="shazam-popover__search">
+              <input
+                id="shazam-history-search"
+                class="shazam-popover__input"
+                type="search"
+                autocomplete="off"
+                data-i18n-placeholder="component.shazam_history.search_placeholder"
+                data-i18n-aria="component.shazam_history.search_aria"
+              />
+            </div>
+
+            <div id="shazam-history-list" class="shazam-popover__list bp-scroll-y"></div>
+
+            <!-- закрепленный футер поповера: число треков, размер БД и очистка всех записей с одним подтверждением -->
+            <footer id="shazam-history-foot" class="bp-panel-foot shazam-popover__foot">
+              <span id="shazam-history-stats" class="bp-meta bp-tabular shazam-popover__stats" data-i18n="common.dash"></span>
+              <div id="shazam-history-foot-actions" class="shazam-popover__foot-actions"></div>
+            </footer>
+          </section>
+        </div>
       </div>
     </header>
 
