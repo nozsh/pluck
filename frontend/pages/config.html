@@ -10,11 +10,35 @@
     <div class="bp-cluster bp-gap-2" data-role="actions">
       <button id="btn-config-format" class="bp-btn bp-btn--sm" type="button" data-i18n="page.config.btn_format"></button>
       <button id="btn-config-reload" class="bp-btn bp-btn--sm" type="button" data-i18n="page.config.btn_reload"></button>
-      <button id="btn-config-save" class="bp-btn bp-btn--sm bp-btn--primary" type="button" disabled data-i18n="page.config.btn_save"></button>
+      <button
+        id="btn-config-save"
+        class="bp-btn bp-btn--sm bp-btn--primary"
+        type="button"
+        disabled
+        data-i18n="page.config.btn_save"
+      ></button>
     </div>
   </header>
 
   <div class="bp-p-5 bp-stack">
+    <!-- настройки Shazam: opt-in использование прокси из init.conf -->
+    <section class="bp-panel" data-section="shazam-settings">
+      <header class="bp-panel-head">
+        <h2 class="bp-panel-title bp-m-0" style="font-size: 0.78rem" data-i18n="page.config.shazam.title"></h2>
+      </header>
+
+      <div class="bp-panel-body bp-stack bp-gap-2">
+        <div id="shazam-status" class="bp-callout" data-status="idle" hidden></div>
+
+        <label class="shazam-config-check">
+          <input id="shazam-use-proxy" type="checkbox" />
+          <span class="bp-strong" data-i18n="page.config.shazam.use_proxy_label"></span>
+        </label>
+        <p class="bp-muted bp-m-0" data-i18n="page.config.shazam.use_proxy_desc"></p>
+        <p id="shazam-proxy-hint" class="bp-callout bp-callout--warn bp-m-0" data-i18n="page.config.shazam.proxy_empty_hint" hidden></p>
+      </div>
+    </section>
+
     <!-- результат валидации JSON и статус операций сохранения/очистки -->
     <div id="config-validation" class="config-validation bp-callout" data-status="ok"></div>
     <div id="config-status" class="bp-callout" data-status="idle" hidden></div>
@@ -62,7 +86,12 @@
               <p class="bp-muted" data-i18n="page.config.db_desc"></p>
               <p id="data-stat-db" class="bp-strong bp-tabular bp-mono bp-m-0" data-i18n="common.dash"></p>
             </div>
-            <button class="bp-btn bp-btn--sm bp-btn--danger" type="button" data-clear-scope="database" data-i18n="page.config.btn_clear_db"></button>
+            <button
+              class="bp-btn bp-btn--sm bp-btn--danger"
+              type="button"
+              data-clear-scope="database"
+              data-i18n="page.config.btn_clear_db"
+            ></button>
           </article>
 
           <article class="bp-frame bp-frame--elevated bp-col bp-between bp-align-start">
@@ -71,7 +100,12 @@
               <p class="bp-muted" data-i18n="page.config.all_desc"></p>
               <p id="data-stat-all" class="bp-strong bp-tabular bp-mono bp-m-0" data-i18n="common.dash"></p>
             </div>
-            <button class="bp-btn bp-btn--sm bp-btn--danger" type="button" data-clear-scope="all" data-i18n="page.config.btn_clear_all"></button>
+            <button
+              class="bp-btn bp-btn--sm bp-btn--danger"
+              type="button"
+              data-clear-scope="all"
+              data-i18n="page.config.btn_clear_all"
+            ></button>
           </article>
         </div>
       </div>
@@ -92,7 +126,12 @@
       <footer class="bp-panel-foot">
         <div class="bp-flex bp-end bp-w-full bp-gap-2">
           <button type="button" class="bp-btn bp-btn--sm" data-cancel-confirm data-i18n="common.cancel"></button>
-          <button id="btn-confirm-1-next" type="button" class="bp-btn bp-btn--sm bp-btn--danger" data-i18n="page.config.confirm.next"></button>
+          <button
+            id="btn-confirm-1-next"
+            type="button"
+            class="bp-btn bp-btn--sm bp-btn--danger"
+            data-i18n="page.config.confirm.next"
+          ></button>
         </div>
       </footer>
     </div>
@@ -112,7 +151,12 @@
       <footer class="bp-panel-foot">
         <div class="bp-flex bp-end bp-w-full bp-gap-2">
           <button type="button" class="bp-btn bp-btn--sm" data-cancel-confirm data-i18n="common.cancel"></button>
-          <button id="btn-confirm-2-exec" type="button" class="bp-btn bp-btn--sm bp-btn--danger" data-i18n="page.config.confirm.exec"></button>
+          <button
+            id="btn-confirm-2-exec"
+            type="button"
+            class="bp-btn bp-btn--sm bp-btn--danger"
+            data-i18n="page.config.confirm.exec"
+          ></button>
         </div>
       </footer>
     </div>

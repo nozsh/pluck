@@ -7,6 +7,7 @@ import {
   refreshStatus,
   invalidateWatchingList,
   invalidateViewedList,
+  notifyShazamHistoryChanged,
 } from "../store.js";
 import { t, tp } from "../i18n.js";
 import { setStatus } from "../utils/media.js";
@@ -194,12 +195,62 @@ export function mount(root) {
     confirm2Title: q("#confirm-2-title"),
     confirm2Text: q("#confirm-2-text"),
     btnConfirm2Exec: q("#btn-confirm-2-exec"),
+    // ссылки на элементы секции настроек Shazam
+    shazamUseProxy: q("#shazam-use-proxy"),
+    shazamProxyHint: q("#shazam-proxy-hint"),
+    shazamStatus: q("#shazam-status"),
   };
 
   let destroyed = false;
   let originalText = "";
   let busy = false;
   let pendingScope = null;
+
+  // настройки Shazam и статистика data/shazam.db
+
+  // отображает актуальное состояние чекбокса прокси Shazam и подсказку по proxy.list
+  function applyShazamSettings(s) {
+    if (!s) return;
+    if (el.shazamUseProxy) {
+      el.shazamUseProxy.checked = Boolean(s.use_proxy);
+    }
+    if (el.shazamProxyHint) {
+      el.shazamProxyHint.hidden = Boolean(s.has_init_conf_proxies);
+    }
+  }
+
+  // запрашивает shazam_get_settings для отображения флага прокси и размера shazam.db
+  async function loadShazamSettings() {
+    try {
+      const s = await invoke("shazam_get_settings");
+      if (destroyed) return;
+      applyShazamSettings(s);
+    } catch (err) {
+      if (destroyed) return;
+      setStatus(el.shazamStatus, "error", t("page.config.shazam.err_load", { err }));
+    }
+  }
+
+  el.shazamUseProxy?.addEventListener("change", async () => {
+    const nextVal = Boolean(el.shazamUseProxy.checked);
+    el.shazamUseProxy.disabled = true;
+    try {
+      const updated = await invoke("shazam_set_settings", { useProxy: nextVal });
+      if (destroyed) return;
+      applyShazamSettings(updated);
+      setStatus(el.shazamStatus, "ok", "");
+    } catch (err) {
+      if (destroyed) return;
+      el.shazamUseProxy.checked = !nextVal;
+      setStatus(el.shazamStatus, "error", t("page.config.shazam.err_save", { err }));
+    } finally {
+      if (!destroyed && el.shazamUseProxy) {
+        el.shazamUseProxy.disabled = false;
+      }
+    }
+  });
+
+  // редактор config/init.conf
 
   // синхронизирует прокрутку скрытой подсветки с textarea
   function syncScroll() {
@@ -218,9 +269,7 @@ export function mount(root) {
 
     if (check.ok) {
       el.validation.dataset.status = "ok";
-      el.validation.textContent = dirty
-        ? t("page.config.validation.dirty")
-        : t("page.config.validation.ok");
+      el.validation.textContent = dirty ? t("page.config.validation.dirty") : t("page.config.validation.ok");
     } else {
       el.validation.dataset.status = "error";
       el.validation.textContent = check.error;
@@ -271,6 +320,7 @@ export function mount(root) {
       invalidateViewedList();
       appendLog(t("page.config.log.saved", { msg }));
       await refreshStatus();
+      await loadShazamSettings();
       if (destroyed) return;
       setStatus(el.status, "ok", t("page.config.status.saved_ok"));
     } catch (err) {
@@ -378,6 +428,7 @@ export function mount(root) {
   });
 
   // останавливает Lampac, очищает выбранную область через clear_lampac_data и запускает сервер заново
+  // подтверждение на втором шаге: очищает историю Shazam или выбранную область data/ Lampac
   el.btnConfirm2Exec.addEventListener("click", async () => {
     const scope = pendingScope;
     pendingScope = null;
@@ -387,11 +438,7 @@ export function mount(root) {
     busy = true;
     setClearButtonsDisabled(true);
     updateEditorState();
-    setStatus(
-      el.dataStatus,
-      "busy",
-      t("page.config.status.clearing"),
-    );
+    setStatus(el.dataStatus, "busy", t("page.config.status.clearing"));
 
     try {
       const msg = await invoke("clear_lampac_data", { scope });
@@ -399,8 +446,11 @@ export function mount(root) {
       store.homeFeed = null;
       invalidateWatchingList();
       invalidateViewedList();
+      if (scope === "all") {
+        notifyShazamHistoryChanged();
+      }
       appendLog(t("page.config.log.data", { msg }));
-      await Promise.all([refreshStatus(), loadDataStats()]);
+      await Promise.all([refreshStatus(), loadDataStats(), loadShazamSettings()]);
       if (destroyed) return;
       setStatus(el.dataStatus, "ok", msg);
     } catch (err) {
@@ -430,6 +480,7 @@ export function mount(root) {
     });
   }
 
+  loadShazamSettings();
   loadConfig();
   loadDataStats();
 
