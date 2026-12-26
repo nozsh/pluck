@@ -11,24 +11,24 @@ cargo install tauri-cli --version "^2.0.0" --locked
 
 ## Linux
 
-Нужны базовые инструменты сборки C (`gcc`, `pkg-config`), `webkit2gtk-4.1` и `librsvg2`.
+Нужны базовые инструменты сборки C (`gcc`, `pkg-config`), `webkit2gtk-4.1`, `librsvg2` и `alsa`.
 
 **Debian 13 / Ubuntu 24.04:**
 
 ```bash
-sudo sh -c "apt update && apt install build-essential pkg-config libwebkit2gtk-4.1-dev librsvg2-dev"
+sudo sh -c "apt update && apt install build-essential pkg-config libwebkit2gtk-4.1-dev librsvg2-dev libasound2-dev"
 ```
 
 **Arch Linux:**
 
 ```bash
-sudo pacman -S --needed base-devel webkit2gtk-4.1 librsvg
+sudo pacman -S --needed base-devel webkit2gtk-4.1 librsvg alsa-lib
 ```
 
 **openSUSE (Leap / Tumbleweed):**
 
 ```bash
-sudo zypper in gcc pkg-config 'pkgconfig(webkit2gtk-4.1)' 'pkgconfig(librsvg-2.0)'
+sudo zypper in gcc pkg-config 'pkgconfig(webkit2gtk-4.1)' 'pkgconfig(librsvg-2.0)' 'pkgconfig(alsa)'
 ```
 
 Для остальных дистрибутивов см. [документацию Tauri](https://v2.tauri.app/start/prerequisites/).
