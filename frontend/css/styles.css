@@ -1189,3 +1189,15 @@ header.bp-topbar {
   gap: var(--bp-space-2);
   cursor: pointer;
 }
+
+/* фикс субпиксельного размытия тултипов ArtPlayer в WebKitGTK из-за дробного translateX(-50%) */
+.player-stage .art-video-player .art-control.hint--top::after {
+  left: auto;
+  right: auto;
+  margin-left: 0;
+  transform: translateY(0);
+}
+
+.player-stage .art-video-player .art-control.hint--top:hover::after {
+  transform: translateY(-8px);
+}
