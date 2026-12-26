@@ -83,9 +83,9 @@ export function createStreamEngine({ art, isValidSeq, onFootMeta, onSubtitlesUpd
   let wantPlay = false;
   let cleanupInitListener = null;
 
-  // синхронизирует полосу буфера ArtPlayer в WebKitGTK, который не шлет progress для MSE-потоков
+  // синхронизирует полосу буфера ArtPlayer в WebKitGTK напрямую, не вызывая DOM-событие progress для dash.js
   function notifyBufferProgress() {
-    videoEl.dispatchEvent(new Event("progress"));
+    art.emit("video:progress");
   }
 
   // монтирует выпадающее меню качеств в нижней панели ArtPlayer
