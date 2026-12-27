@@ -74,6 +74,11 @@ pub fn app_dir() -> Result<PathBuf, String> {
         .ok_or_else(|| i18n::t("backend.runtime.err_app_dir"))
 }
 
+/// папка webview/ с профилем и кешем встроенного WebView
+pub fn webview_dir() -> Result<PathBuf, String> {
+    Ok(app_dir()?.join("webview"))
+}
+
 /// папка runtime/ с установленными версиями .NET/Lampac и state.json
 pub fn runtime_dir() -> Result<PathBuf, String> {
     Ok(app_dir()?.join("runtime"))
@@ -653,7 +658,10 @@ pub async fn update_lampac(mut on_progress: impl FnMut(ProgressEvent)) -> Result
             total: None,
             speed_bps: 0,
         });
-        return Ok(i18n::tf("backend.runtime.lampac_up_to_date", &[("version", &tag)]));
+        return Ok(i18n::tf(
+            "backend.runtime.lampac_up_to_date",
+            &[("version", &tag)],
+        ));
     }
 
     if !target_dir.join("Core.dll").is_file() {
@@ -821,7 +829,11 @@ pub async fn downgrade_lampac(
     let from_ver = from.unwrap_or_else(|| i18n::t("common.unknown"));
     let mut msg = i18n::tf(
         "backend.runtime.lampac_downgraded",
-        &[("from", &from_ver), ("to", &target_tag), ("source", &source)],
+        &[
+            ("from", &from_ver),
+            ("to", &target_tag),
+            ("source", &source),
+        ],
     );
     append_removed_suffix(&mut msg, &removed);
     Ok(msg)

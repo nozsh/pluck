@@ -57,6 +57,104 @@ fn focus_main_window(app: &tauri::AppHandle) {
     });
 }
 
+// удаляет устаревшие системные папки WebView по identifier из tauri.conf.json до создания окна,
+// не затрагивая app_config_dir (где tauri-plugin-window-state хранит размер окна)
+fn cleanup_legacy_webview_dirs(app: &tauri::AppHandle, webview_dir: &std::path::Path) {
+    let identifier = app.config().identifier.as_str();
+    if identifier.is_empty() {
+        return;
+    }
+
+    let config_dir = app.path().app_config_dir().ok();
+    let config_canon = config_dir
+        .as_deref()
+        .and_then(|p| std::fs::canonicalize(p).ok());
+
+    let app_dir = runtime::app_dir().ok();
+    let app_canon = app_dir
+        .as_deref()
+        .and_then(|p| std::fs::canonicalize(p).ok());
+    let webview_canon = std::fs::canonicalize(webview_dir).ok();
+
+    let mut candidates = std::collections::HashSet::new();
+    if let Ok(dir) = app.path().app_local_data_dir() {
+        candidates.insert(dir);
+    }
+    if let Ok(dir) = app.path().app_cache_dir() {
+        candidates.insert(dir);
+    }
+
+    for dir in candidates {
+        if !dir.exists() {
+            continue;
+        }
+        // защитная проверка: удаляем только папку, чье имя точно совпадает с identifier
+        if dir.file_name().and_then(|n| n.to_str()) != Some(identifier) {
+            continue;
+        }
+
+        let dir_canon = std::fs::canonicalize(&dir).ok();
+
+        // не трогаем app_config_dir, чтобы сохранить .window-state.json от tauri-plugin-window-state
+        let is_config_dir = config_dir.as_deref() == Some(dir.as_path())
+            || (config_canon.is_some() && config_canon == dir_canon);
+        if is_config_dir {
+            continue;
+        }
+
+        // не удаляем папку, если сам бинарник или новый webview/ лежат внутри нее
+        let overlaps_app = app_dir.as_deref().is_some_and(|p| p.starts_with(&dir))
+            || webview_dir.starts_with(&dir)
+            || dir_canon.as_deref().is_some_and(|dc| {
+                app_canon.as_deref().is_some_and(|ac| ac.starts_with(dc))
+                    || webview_canon
+                        .as_deref()
+                        .is_some_and(|wc| wc.starts_with(dc))
+            });
+        if overlaps_app {
+            continue;
+        }
+
+        if let Err(err) = std::fs::remove_dir_all(&dir) {
+            eprintln!(
+                "[webview] не удалось удалить старую системную папку {}: {err}",
+                dir.display()
+            );
+        }
+    }
+}
+
+// создает главное окно из конфига tauri.conf.json с профилем WebView в папке webview/ рядом с бинарником
+fn create_main_window(
+    app: &tauri::App,
+    webview_dir: &std::path::Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let window_config =
+        app.config().app.windows.first().cloned().ok_or_else(|| {
+            std::io::Error::other("missing main window config in tauri.conf.json")
+        })?;
+
+    std::fs::create_dir_all(webview_dir)?;
+
+    tauri::WebviewWindowBuilder::from_config(app, &window_config)?
+        .data_directory(webview_dir.to_path_buf())
+        .build()?;
+
+    Ok(())
+}
+
+// очищает кеш и хранилище активного WebView через API движка без удаления заблокированной папки webview/
+fn clear_webview_cache(app: &tauri::AppHandle) {
+    let window = app
+        .get_webview_window("main")
+        .or_else(|| app.webview_windows().into_values().next());
+    if let Some(window) = window {
+        if let Err(err) = window.clear_all_browsing_data() {
+            eprintln!("[webview] не удалось очистить данные WebView: {err}");
+        }
+    }
+}
+
 // оборачивает обновление или откат .NET/Lampac: если активная версия изменилась, сбрасывает кеш ключа TMDB
 // и перезапускает запущенный Lampac, либо переносит симлинки на новую версию при остановленном сервере
 async fn run_and_restart<F, Fut>(
@@ -592,6 +690,14 @@ async fn clear_lampac_data(
     tokio::time::sleep(std::time::Duration::from_millis(250)).await;
 
     let msg = config::clear_data_scope(&scope)?;
+
+    // очищаем кеш и данные WebView штатным API движка, чтобы не конфликтовать с блокировкой файлов на Windows
+    if matches!(scope.as_str(), "cache" | "all") {
+        clear_webview_cache(&app);
+        // даем движку WebView короткую паузу на сброс кеша перед повторным подсчетом get_data_stats во фронтенде
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    }
+
     let start_msg = start_lampac(app, server_state)?;
 
     Ok(format!("{msg} · {start_msg}"))
@@ -616,6 +722,11 @@ pub fn run() {
         .manage(sync::SyncState::new())
         .manage(shazam::ShazamState::new())
         .setup(|app| {
+            // сначала удаляем старые системные папки и поднимаем главное окно с профилем в webview/
+            let webview_dir = runtime::webview_dir().map_err(std::io::Error::other)?;
+            cleanup_legacy_webview_dirs(app.handle(), &webview_dir);
+            create_main_window(app, &webview_dir)?;
+
             // регистрируем протокол pluck:// на Windows в фоне
             deep_link::register_protocol();
 

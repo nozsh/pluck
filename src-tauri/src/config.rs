@@ -267,8 +267,12 @@ pub fn get_data_stats() -> Result<DataStats, String> {
     let root = data_dir_path()?;
     let cache_dir = root.join("cache");
     let db_dir = root.join("database");
+    let webview_dir = crate::runtime::webview_dir()?;
 
-    let (cache_b, cache_f) = dir_stats(&cache_dir);
+    let (lampac_cache_b, lampac_cache_f) = dir_stats(&cache_dir);
+    let (webview_b, webview_f) = dir_stats(&webview_dir);
+    let cache_b = lampac_cache_b + webview_b;
+    let cache_f = lampac_cache_f + webview_f;
     let (db_b, db_f) = dir_stats(&db_dir);
 
     let mut other_b = 0u64;
@@ -310,7 +314,7 @@ pub fn get_data_stats() -> Result<DataStats, String> {
             name: "cache".to_string(),
             bytes: cache_b,
             files: cache_f,
-            exists: cache_dir.is_dir(),
+            exists: cache_dir.is_dir() || webview_dir.is_dir(),
         },
         database: DataBucketInfo {
             name: "database".to_string(),

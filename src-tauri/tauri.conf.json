@@ -9,6 +9,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
+        "create": false,
         "title": "Pluck",
         "theme": "Dark",
         "backgroundColor": "#060606",
