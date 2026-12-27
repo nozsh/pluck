@@ -36,6 +36,7 @@ function createCastCard(person) {
     img.src = person.photo_url;
     img.alt = person.name;
     img.loading = "lazy";
+    img.decoding = "async";
     photoWrap.appendChild(img);
   } else {
     photoWrap.appendChild(createPhotoPlaceholder("cast-card__placeholder"));

@@ -24,6 +24,8 @@ export function togglePhotoFallback(img, placeholder, url, alt) {
   if (url) {
     img.src = url;
     img.alt = alt;
+    img.loading = "lazy";
+    img.decoding = "async";
     img.hidden = false;
     placeholder.hidden = true;
   } else {

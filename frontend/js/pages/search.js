@@ -33,6 +33,7 @@ function createTitleCard(item) {
     img.src = item.poster_url;
     img.alt = item.title;
     img.loading = "lazy";
+    img.decoding = "async";
     posterWrap.appendChild(img);
   } else {
     posterWrap.appendChild(
@@ -97,6 +98,7 @@ function createPersonCard(item) {
     img.src = item.poster_url;
     img.alt = item.title;
     img.loading = "lazy";
+    img.decoding = "async";
     posterWrap.appendChild(img);
   } else {
     posterWrap.appendChild(createPhotoPlaceholder("media-card__placeholder"));

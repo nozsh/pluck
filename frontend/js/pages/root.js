@@ -56,6 +56,7 @@ function createCardShell(item, className = "", { afterPoster } = {}) {
     img.src = item.poster_url;
     img.alt = item.title;
     img.loading = "lazy";
+    img.decoding = "async";
     posterWrap.appendChild(img);
   } else {
     posterWrap.appendChild(

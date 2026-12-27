@@ -50,14 +50,14 @@
       <!-- основной блок тайтла с фоновым бэкдропом -->
       <section class="title-hero bp-frame bp-frame--crosshair bp-p-5" data-section="hero">
         <div id="title-backdrop-wrap" class="title-hero__backdrop" hidden>
-          <img id="title-backdrop" class="title-hero__backdrop-img" alt="" />
+          <img id="title-backdrop" class="title-hero__backdrop-img" alt="" loading="lazy" decoding="async" />
         </div>
 
         <div class="title-hero__layout bp-row bp-align-start bp-gap-6">
           <!-- постер 2:3 с накладными скобками и сеткой-заглушкой при отсутствии картинки -->
           <div class="title-hero__aside bp-shrink-0">
             <div id="title-poster-wrap" class="title-hero__poster bp-frame bp-frame--flush bp-frame--brackets bp-frame--grid bp-center">
-              <img id="title-poster" class="title-hero__poster-img bp-img--cover" alt="" hidden />
+              <img id="title-poster" class="title-hero__poster-img bp-img--cover" alt="" loading="lazy" decoding="async" hidden />
               <span id="title-poster-placeholder" class="title-hero__placeholder" hidden data-i18n="component.placeholder.no_cover"></span>
             </div>
             <!-- кнопка под постером: добавить в "Потом" или убрать из "Потом"/"Смотрю" (renderTitleAction в title.js) -->
