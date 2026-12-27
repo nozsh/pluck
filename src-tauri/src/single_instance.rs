@@ -334,7 +334,7 @@ mod platform_windows {
     use windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 
     // обертка позволяет передать HANDLE серверного Named Pipe в фоновый поток слушателя
-    struct SendHandle(HANDLE);
+    pub(super) struct SendHandle(HANDLE);
     unsafe impl Send for SendHandle {}
 
     impl SendHandle {
