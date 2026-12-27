@@ -544,14 +544,14 @@ btn_reload = "Перечитать"
 btn_save = "Сохранить и перезапустить"
 editor_aria = "Редактор init.conf"
 data_title = "DATA // ХРАНИЛИЩЕ LAMPAC"
-cache_title = "Кэш (data/cache)"
+cache_title = "Кэш (data/cache + webview/)"
 cache_desc = "Временные ответы TMDB и балансеров. Безопасно очищать — восстановится сам."
 btn_clear_cache = "Очистить cache"
 db_title = "База данных (data/database)"
 db_desc = "Тайминги TimeCode, «Смотрю сейчас» и «Просмотрено»."
 btn_clear_db = "Удалить БД"
-all_title = "Все данные (data/)"
-all_desc = "Полная очистка cache, database и всех прочих файлов в data/. Конфиг init.conf не затрагивается."
+all_title = "Все данные (data/ + webview/)"
+all_desc = "Полная очистка cache, database и всех прочих файлов в data/, а так же webview/. Конфиг init.conf не затрагивается."
 btn_clear_all = "Удалить все из data/"
 
 [page.config.units]
@@ -575,18 +575,18 @@ dirty = "JSON валиден · есть несохраненные измене
 ok = "JSON валиден"
 
 [page.config.scope.cache]
-title = "Очистка кэша (data/cache)"
+title = "Очистка кэша (data/cache + webview/)"
 step1 = "Будут удалены все временные файлы из data/cache. История просмотров и тайминги не пострадают."
 step2 = "Точно очистить data/cache и перезапустить Lampac?"
 
 [page.config.scope.database]
 title = "Удаление базы данных (data/database)"
-step1 = "Будут удалены все файлы из data/database: тайминги TimeCode, «Смотрю сейчас» и «Просмотрено»."
+step1 = "Будут удалены все файлы из data/database: тайминги TimeCode, «Смотрю сейчас», «Потом» и «Просмотрено»."
 step2 = "Подтвердите удаление data/database. Вся история просмотров и тайминги будут потеряны."
 
 [page.config.scope.all]
-title = "Полная очистка data/"
-step1 = "Будут удалены все данные из data/ (включая cache и database). Ваш config/init.conf останется нетронутым."
+title = "Полная очистка data/ + webview/"
+step1 = "Будут удалены все данные из data/ (включая cache и database), а так же webview/. Ваш config/init.conf останется нетронутым."
 step2 = "Подтвердите полное удаление содержимого data/. Восстановить данные будет невозможно."
 
 [page.config.confirm]
