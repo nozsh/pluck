@@ -20,6 +20,7 @@ rating = "Рейтинг"
 cancel = "Отмена"
 close = "Закрыть"
 copied = "Скопировано!"
+refresh = "Обновить"
 copy_failed = "Не удалось скопировать."
 
 [topbar]
@@ -407,9 +408,6 @@ watching = "Смотрю"
 later = "Потом"
 viewed = "Просмотрено"
 with_count = "{label} ({count})"
-
-[page.root.actions]
-refresh = "Обновить"
 
 [page.root.card]
 in_progress = "В процессе"
