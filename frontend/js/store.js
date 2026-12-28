@@ -95,7 +95,7 @@ export async function loadHomeFeed(force = false) {
   if (store.homeFeed && !force) {
     return store.homeFeed;
   }
-  const feed = await invoke("get_home_feed");
+  const feed = await invoke("get_home_feed", { forceRefresh: force });
   store.homeFeed = feed;
   emit("home-feed", feed);
   return feed;

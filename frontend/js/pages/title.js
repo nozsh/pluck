@@ -456,7 +456,7 @@ export function mount(root, params = {}) {
   }
 
   // параллельно запрашивает get_media_details и get_title_sync, затем отрисовывает страницу
-  async function fetchDetails() {
+  async function fetchDetails(forceRefresh = false) {
     if (loadingDetails || details) return;
     if (!mediaType || !id) {
       setStatus(el.status, "error", t("page.title.status.err_invalid_route"));
@@ -467,7 +467,7 @@ export function mount(root, params = {}) {
     setStatus(el.status, "busy", t("page.title.status.loading_details"));
 
     try {
-      const [data] = await Promise.all([invoke("get_media_details", { mediaType, id }), fetchTitleSync()]);
+      const [data] = await Promise.all([invoke("get_media_details", { mediaType, id, forceRefresh }), fetchTitleSync()]);
       if (destroyed) return;
       details = data;
       setStatus(el.status, "ok", "");
@@ -479,7 +479,9 @@ export function mount(root, params = {}) {
       }
     } catch (err) {
       if (destroyed) return;
-      setStatus(el.status, "error", t("page.title.status.err_load_details", { err }));
+      setStatus(el.status, "error", t("page.title.status.err_load_details", { err }), {
+        onRetry: () => fetchDetails(true),
+      });
     } finally {
       loadingDetails = false;
     }

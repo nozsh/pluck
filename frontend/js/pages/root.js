@@ -59,12 +59,7 @@ function createCardShell(item, className = "", { afterPoster } = {}) {
     img.decoding = "async";
     posterWrap.appendChild(img);
   } else {
-    posterWrap.appendChild(
-      createPhotoPlaceholder(
-        "media-card__placeholder",
-        t("component.placeholder.no_cover"),
-      ),
-    );
+    posterWrap.appendChild(createPhotoPlaceholder("media-card__placeholder", t("component.placeholder.no_cover")));
   }
   article.appendChild(posterWrap);
 
@@ -89,9 +84,7 @@ function createCardShell(item, className = "", { afterPoster } = {}) {
 function createCardActionButton(text, title, onClick, extraClass = "") {
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.className = extraClass
-    ? `bp-btn bp-btn--sm ${extraClass}`
-    : "bp-btn bp-btn--sm";
+  btn.className = extraClass ? `bp-btn bp-btn--sm ${extraClass}` : "bp-btn bp-btn--sm";
   btn.textContent = text;
   if (title) btn.title = title;
   btn.addEventListener("click", (e) => {
@@ -108,11 +101,7 @@ function createCardEl(item) {
   const meta = document.createElement("p");
   meta.className = "media-card__meta";
   meta.dataset.role = "card-meta";
-  const parts = [
-    item.year,
-    item.media_type.toUpperCase(),
-    item.rating > 0 ? `★ ${item.rating.toFixed(1)}` : null,
-  ].filter(Boolean);
+  const parts = [item.year, item.media_type.toUpperCase(), item.rating > 0 ? `★ ${item.rating.toFixed(1)}` : null].filter(Boolean);
   meta.textContent = parts.join(" · ");
   body.appendChild(meta);
 
@@ -134,48 +123,30 @@ function createWatchingCardEl(item, onViewed, onRemove) {
   });
 
   const infoParts = [];
-  if (
-    item.media_type === "tv" &&
-    slot?.season != null &&
-    slot?.episode != null
-  ) {
+  if (item.media_type === "tv" && slot?.season != null && slot?.episode != null) {
     const tag = `S${String(slot.season).padStart(2, "0")}E${String(slot.episode).padStart(2, "0")}`;
-    infoParts.push(
-      slot.time <= 0 ? t("util.media.next_episode", { tag }) : tag,
-    );
+    infoParts.push(slot.time <= 0 ? t("util.media.next_episode", { tag }) : tag);
   }
   if (slot?.duration > 0 && slot?.time > 0) {
     infoParts.push(`${fmtClock(slot.time)} / ${fmtClock(slot.duration)}`);
   }
   const progressMeta = document.createElement("p");
   progressMeta.className = "media-card__meta watching-card__time";
-  progressMeta.textContent =
-    infoParts.join(" · ") || t("page.root.card.in_progress");
+  progressMeta.textContent = infoParts.join(" · ") || t("page.root.card.in_progress");
   body.appendChild(progressMeta);
 
   if (slot?.voice || slot?.balancer) {
     const srcMeta = document.createElement("p");
     srcMeta.className = "media-card__meta watching-card__source";
-    srcMeta.textContent = [slot.voice, slot.balancer]
-      .filter(Boolean)
-      .join(" · ");
+    srcMeta.textContent = [slot.voice, slot.balancer].filter(Boolean).join(" · ");
     body.appendChild(srcMeta);
   }
 
   const actions = document.createElement("div");
   actions.className = "watching-card__actions";
 
-  const btnViewed = createCardActionButton(
-    t("common.mark_viewed"),
-    "",
-    (btn) => onViewed(item, btn),
-  );
-  const btnRemove = createCardActionButton(
-    "✕",
-    t("page.root.card.remove_short_title"),
-    (btn) => onRemove(item, btn),
-    "bp-btn--danger",
-  );
+  const btnViewed = createCardActionButton(t("common.mark_viewed"), "", (btn) => onViewed(item, btn));
+  const btnRemove = createCardActionButton("✕", t("page.root.card.remove_short_title"), (btn) => onRemove(item, btn), "bp-btn--danger");
 
   actions.append(btnViewed, btnRemove);
   body.appendChild(actions);
@@ -189,22 +160,14 @@ function createViewedCardEl(item, onRemove, onReturn) {
 
   const meta = document.createElement("p");
   meta.className = "media-card__meta";
-  const parts = [
-    item.year,
-    item.media_type.toUpperCase(),
-    item.viewed_at ? `✓ ${fmtDate(item.viewed_at)}` : "✓",
-  ].filter(Boolean);
+  const parts = [item.year, item.media_type.toUpperCase(), item.viewed_at ? `✓ ${fmtDate(item.viewed_at)}` : "✓"].filter(Boolean);
   meta.textContent = parts.join(" · ");
   body.appendChild(meta);
 
   const actions = document.createElement("div");
   actions.className = "watching-card__actions";
 
-  const btnReturn = createCardActionButton(
-    t("page.root.card.return_text"),
-    t("page.root.card.return_title"),
-    (btn) => onReturn(item, btn),
-  );
+  const btnReturn = createCardActionButton(t("page.root.card.return_text"), t("page.root.card.return_title"), (btn) => onReturn(item, btn));
   const btnRemove = createCardActionButton(
     t("common.remove"),
     t("page.root.card.remove_viewed_title"),
@@ -224,9 +187,7 @@ function createLaterCardEl(item, onRemove) {
 
   const meta = document.createElement("p");
   meta.className = "media-card__meta";
-  meta.textContent = [item.year, item.media_type.toUpperCase()]
-    .filter(Boolean)
-    .join(" · ");
+  meta.textContent = [item.year, item.media_type.toUpperCase()].filter(Boolean).join(" · ");
   body.appendChild(meta);
 
   const actions = document.createElement("div");
@@ -246,7 +207,7 @@ function createLaterCardEl(item, onRemove) {
 }
 
 // секция ленты TMDB: заголовок, ошибка загрузки или сетка карточек
-function createSectionEl(section) {
+function createSectionEl(section, onRetry) {
   const sec = document.createElement("section");
   sec.className = "feed-section";
   sec.dataset.feedSection = section.id;
@@ -257,13 +218,10 @@ function createSectionEl(section) {
   sec.appendChild(h2);
 
   if (section.error) {
-    const err = document.createElement("pre");
-    err.className = "feed-section__error error-pre";
-    err.dataset.status = "error";
-    err.textContent = t("page.root.feed.section_error", {
-      err: section.error,
-    });
-    sec.appendChild(err);
+    const errBox = document.createElement("div");
+    errBox.className = "feed-section__error bp-callout";
+    setStatus(errBox, "error", t("page.root.feed.section_error", { err: section.error }), { onRetry });
+    sec.appendChild(errBox);
     return sec;
   }
 
@@ -318,12 +276,7 @@ export function mount(root) {
       load: loadWatchingList,
       invalidate: invalidateWatchingList,
       removeCommand: "remove_from_watching",
-      createCard: (item) =>
-        createWatchingCardEl(
-          item,
-          handleMarkViewed,
-          (it, btn) => handleRemoveFromList("watching", it, btn),
-        ),
+      createCard: (item) => createWatchingCardEl(item, handleMarkViewed, (it, btn) => handleRemoveFromList("watching", it, btn)),
     },
     viewed: {
       tab: tabViewed,
@@ -338,12 +291,7 @@ export function mount(root) {
       load: loadViewedList,
       invalidate: invalidateViewedList,
       removeCommand: "remove_from_viewed",
-      createCard: (item) =>
-        createViewedCardEl(
-          item,
-          (it, btn) => handleRemoveFromList("viewed", it, btn),
-          handleReturnViewed,
-        ),
+      createCard: (item) => createViewedCardEl(item, (it, btn) => handleRemoveFromList("viewed", it, btn), handleReturnViewed),
     },
     later: {
       tab: tabLater,
@@ -358,26 +306,20 @@ export function mount(root) {
       load: loadLaterList,
       invalidate: invalidateLaterList,
       removeCommand: "remove_from_later",
-      createCard: (item) =>
-        createLaterCardEl(item, (it, btn) =>
-          handleRemoveFromList("later", it, btn),
-        ),
+      createCard: (item) => createLaterCardEl(item, (it, btn) => handleRemoveFromList("later", it, btn)),
     },
   };
 
   // обновляет счетчик элементов на вкладке списка
   function updateTabLabel(tabEl, label, list) {
     const count = Array.isArray(list) ? list.length : 0;
-    tabEl.textContent =
-      count > 0
-        ? t("page.root.tabs.with_count", { label, count })
-        : label;
+    tabEl.textContent = count > 0 ? t("page.root.tabs.with_count", { label, count }) : label;
   }
 
   // перерисовывает секции ленты TMDB
   function renderFeed(feed) {
     if (!feed) return;
-    feedEl.replaceChildren(...feed.sections.map(createSectionEl));
+    feedEl.replaceChildren(...feed.sections.map((sec) => createSectionEl(sec, () => fetchFeed(true))));
   }
 
   // перерисовывает список библиотеки и его пустое состояние
@@ -414,10 +356,7 @@ export function mount(root) {
       invalidateWatchingList();
       invalidateViewedList();
       invalidateLaterList();
-      await Promise.all([
-        fetchLibraryList("watching", true),
-        fetchLibraryList("viewed", true),
-      ]);
+      await Promise.all([fetchLibraryList("watching", true), fetchLibraryList("viewed", true)]);
     });
   }
 
@@ -431,10 +370,7 @@ export function mount(root) {
       invalidateViewedList();
       invalidateWatchingList();
       invalidateLaterList();
-      await Promise.all([
-        fetchLibraryList("viewed", true),
-        fetchLibraryList("watching", true),
-      ]);
+      await Promise.all([fetchLibraryList("viewed", true), fetchLibraryList("watching", true)]);
     });
   }
 
@@ -455,11 +391,7 @@ export function mount(root) {
   async function fetchFeed(force = false) {
     if (loadingFeed) return;
     if (store.status?.server_phase !== "running") {
-      setStatus(
-        statusEl,
-        "stopped",
-        t("page.root.status.server_not_ready"),
-      );
+      setStatus(statusEl, "stopped", t("page.root.status.server_not_ready"));
       return;
     }
 
@@ -474,11 +406,7 @@ export function mount(root) {
       renderFeed(feed);
     } catch (err) {
       if (destroyed) return;
-      setStatus(
-        statusEl,
-        "error",
-        t("page.root.status.err_load_feed", { err }),
-      );
+      setStatus(statusEl, "error", t("page.root.status.err_load_feed", { err }), { onRetry: () => fetchFeed(true) });
     } finally {
       loadingFeed = false;
       if (!destroyed) {
@@ -492,11 +420,7 @@ export function mount(root) {
     const config = LIBRARY_LISTS[key];
     if (loading[key]) return;
     if (store.status?.server_phase !== "running") {
-      setStatus(
-        config.status,
-        "stopped",
-        t("page.root.status.server_not_ready"),
-      );
+      setStatus(config.status, "stopped", t("page.root.status.server_not_ready"));
       return;
     }
 
@@ -511,11 +435,7 @@ export function mount(root) {
       renderLibraryList(key, list);
     } catch (err) {
       if (destroyed) return;
-      setStatus(
-        config.status,
-        "error",
-        t("page.root.status.err_load_list", { err }),
-      );
+      setStatus(config.status, "error", t("page.root.status.err_load_list", { err }), { onRetry: () => fetchLibraryList(key, true) });
     } finally {
       loading[key] = false;
     }

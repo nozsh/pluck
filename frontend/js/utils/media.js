@@ -43,10 +43,7 @@ export function fmtDuration(d) {
 // форматирует год и рейтинг в суффикс "(год) [рейтинг]", отсутствующие значения заменяет на тире
 export function formatYearRating(year, rating) {
   const y = year || t("common.dash");
-  const r =
-    typeof rating === "number" && rating > 0
-      ? rating.toFixed(2)
-      : t("common.dash");
+  const r = typeof rating === "number" && rating > 0 ? rating.toFixed(2) : t("common.dash");
   return `(${y}) [${r}]`;
 }
 
@@ -83,18 +80,11 @@ export function formatSlotSummary(mediaType, slot) {
     parts.push(slot.time <= 0 ? t("util.media.next_episode", { tag }) : tag);
   }
   if (slot.time > 0) {
-    parts.push(
-      slot.duration > 0
-        ? `${fmtClock(slot.time)} / ${fmtClock(slot.duration)}`
-        : fmtClock(slot.time),
-    );
+    parts.push(slot.duration > 0 ? `${fmtClock(slot.time)} / ${fmtClock(slot.duration)}` : fmtClock(slot.time));
   }
   if (slot.voice) {
     const voiceLabel =
-      slot.raw_voice &&
-      slot.raw_voice.toLowerCase() !== slot.voice.toLowerCase()
-        ? `${slot.voice} (${slot.raw_voice})`
-        : slot.voice;
+      slot.raw_voice && slot.raw_voice.toLowerCase() !== slot.voice.toLowerCase() ? `${slot.voice} (${slot.raw_voice})` : slot.voice;
     parts.push(voiceLabel);
   }
   if (slot.balancer) parts.push(slot.balancer);
@@ -102,7 +92,8 @@ export function formatSlotSummary(mediaType, slot) {
 }
 
 // унифицированно показывает статус узла, а для ошибок оборачивает текст в pre;
-// опция pre включает pre-вывод для любого непустого сообщения (статус плеера)
+// опция pre включает pre-вывод для любого непустого сообщения (статус плеера),
+// а onRetry добавляет кнопку обновления в блок ошибки
 export function setStatus(node, state, text, options = {}) {
   if (!text) {
     node.hidden = true;
@@ -115,7 +106,26 @@ export function setStatus(node, state, text, options = {}) {
     const pre = document.createElement("pre");
     pre.className = "error-pre";
     pre.textContent = text;
-    node.replaceChildren(pre);
+
+    if (state === "error" && typeof options.onRetry === "function") {
+      pre.classList.add("bp-m-0", "bp-grow");
+      const row = document.createElement("div");
+      row.className = "bp-row bp-between bp-align-start bp-gap-3";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bp-btn bp-btn--sm bp-shrink-0";
+      btn.textContent = options.retryLabel || t("common.refresh");
+      btn.addEventListener("click", () => {
+        btn.disabled = true;
+        options.onRetry();
+      });
+
+      row.append(pre, btn);
+      node.replaceChildren(row);
+    } else {
+      node.replaceChildren(pre);
+    }
   } else {
     node.textContent = text;
   }
@@ -135,13 +145,9 @@ export function buildTitleMetaPayload(item) {
 
 // формирует VideoQuery для команды get_video_sources; для сериалов подставляет год сезона
 export function buildVideoQuery(details, season = null) {
-  const knownSeasons = (details.season_list || [])
-    .map((s) => s.season_number)
-    .filter((n) => n > 0);
+  const knownSeasons = (details.season_list || []).map((s) => s.season_number).filter((n) => n > 0);
   const targetSeasonNum = season ?? (details.media_type === "tv" ? 1 : null);
-  const seasonYear =
-    (details.season_list || []).find((s) => s.season_number === targetSeasonNum)
-      ?.year ?? details.year;
+  const seasonYear = (details.season_list || []).find((s) => s.season_number === targetSeasonNum)?.year ?? details.year;
 
   return {
     id: details.id,

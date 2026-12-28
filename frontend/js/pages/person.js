@@ -2,6 +2,7 @@
 // и фильмографию (cast/crew) с фильтрацией по типу и сортировкой
 import { store, subscribe, invoke } from "../store.js";
 import { t } from "../i18n.js";
+import { setStatus } from "../utils/media.js";
 import { shareEntity } from "../utils/share.js";
 import { createPhotoPlaceholder, decoratePhotoPlaceholder, togglePhotoFallback } from "../components/photo-placeholder.js";
 
@@ -128,24 +129,6 @@ export function mount(root, params = {}) {
 
   el.metaId.textContent = `PERSON // TMDB:${id ?? t("common.unknown")}`;
   decoratePhotoPlaceholder(el.photoPlaceholder);
-
-  function setStatus(state, text) {
-    if (!text) {
-      el.status.hidden = true;
-      el.status.replaceChildren();
-      return;
-    }
-    el.status.hidden = false;
-    el.status.dataset.status = state;
-    if (state === "error") {
-      const pre = document.createElement("pre");
-      pre.className = "error-pre";
-      pre.textContent = text;
-      el.status.replaceChildren(pre);
-    } else {
-      el.status.textContent = text;
-    }
-  }
 
   // фильтрует и сортирует фильмографию активной вкладки по выбранным критериям
   function renderCredits() {
@@ -276,26 +259,28 @@ export function mount(root, params = {}) {
     el.content.hidden = false;
   }
 
-  // запрашивает get_person_details один раз; повторные статусы сервера не дублируют запрос
-  async function fetchPerson() {
+  // запрашивает get_person_details; при повторе после ошибки обходит кеш прокси Lampac
+  async function fetchPerson(forceRefresh = false) {
     if (loading || person) return;
     if (!id) {
-      setStatus("error", t("page.person.status.err_invalid_id"));
+      setStatus(el.status, "error", t("page.person.status.err_invalid_id"));
       return;
     }
 
     loading = true;
-    setStatus("busy", t("page.person.status.loading"));
+    setStatus(el.status, "busy", t("page.person.status.loading"));
 
     try {
-      const data = await invoke("get_person_details", { id });
+      const data = await invoke("get_person_details", { id, forceRefresh });
       if (destroyed) return;
       person = data;
-      setStatus("ok", "");
+      setStatus(el.status, "ok", "");
       renderPerson(data);
     } catch (err) {
       if (destroyed) return;
-      setStatus("error", t("page.person.status.err_load", { err }));
+      setStatus(el.status, "error", t("page.person.status.err_load", { err }), {
+        onRetry: () => fetchPerson(true),
+      });
     } finally {
       loading = false;
     }
@@ -307,9 +292,9 @@ export function mount(root, params = {}) {
     if (s.server_phase === "running") {
       fetchPerson();
     } else if (s.server_phase === "starting") {
-      setStatus("busy", t("common.waiting_lampac"));
+      setStatus(el.status, "busy", t("common.waiting_lampac"));
     } else {
-      setStatus("stopped", t("common.server_stopped"));
+      setStatus(el.status, "stopped", t("common.server_stopped"));
     }
   }
 

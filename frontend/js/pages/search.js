@@ -2,6 +2,7 @@
 // фильтр по типу media_type и постраничную догрузку результатов
 import { store, subscribe, invoke } from "../store.js";
 import { t } from "../i18n.js";
+import { setStatus } from "../utils/media.js";
 import { createPhotoPlaceholder } from "../components/photo-placeholder.js";
 
 // карточка фильма или сериала с переходом на страницу тайтла
@@ -36,12 +37,7 @@ function createTitleCard(item) {
     img.decoding = "async";
     posterWrap.appendChild(img);
   } else {
-    posterWrap.appendChild(
-      createPhotoPlaceholder(
-        "media-card__placeholder",
-        t("component.placeholder.no_cover"),
-      ),
-    );
+    posterWrap.appendChild(createPhotoPlaceholder("media-card__placeholder", t("component.placeholder.no_cover")));
   }
   article.appendChild(posterWrap);
 
@@ -56,11 +52,7 @@ function createTitleCard(item) {
 
   const meta = document.createElement("p");
   meta.className = "media-card__meta";
-  const parts = [
-    item.year,
-    item.media_type.toUpperCase(),
-    item.rating > 0 ? `★ ${item.rating.toFixed(1)}` : null,
-  ].filter(Boolean);
+  const parts = [item.year, item.media_type.toUpperCase(), item.rating > 0 ? `★ ${item.rating.toFixed(1)}` : null].filter(Boolean);
   meta.textContent = parts.join(" · ");
   body.appendChild(meta);
 
@@ -150,44 +142,21 @@ export function mount(root, params = {}) {
   let totalResults = 0;
   let allItems = [];
 
-  // локальный статус страницы поиска с pre-блоком для ошибок
-  function setStatus(state, text) {
-    if (!text) {
-      el.status.hidden = true;
-      el.status.replaceChildren();
-      return;
-    }
-    el.status.hidden = false;
-    el.status.dataset.status = state;
-    if (state === "error") {
-      const pre = document.createElement("pre");
-      pre.className = "error-pre";
-      pre.textContent = text;
-      el.status.replaceChildren(pre);
-    } else {
-      el.status.textContent = text;
-    }
-  }
-
   // применяет фильтр по типу, рисует карточки и показывает кнопку догрузки только при наличии следующих страниц
   function renderResults() {
     const visible =
-      currentMode === "person" || currentFilter === "all"
-        ? allItems
-        : allItems.filter((it) => it.media_type === currentFilter);
+      currentMode === "person" || currentFilter === "all" ? allItems : allItems.filter((it) => it.media_type === currentFilter);
 
     el.typeFilter.hidden = currentMode !== "titles" || allItems.length === 0;
 
     if (visible.length === 0) {
       el.results.replaceChildren();
       if (loadedOnce) {
-        setStatus("idle", t("page.search.empty"));
+        setStatus(el.status, "idle", t("page.search.empty"));
       }
     } else {
-      setStatus("ok", "");
-      const cards = visible.map((it) =>
-        it.media_type === "person" ? createPersonCard(it) : createTitleCard(it),
-      );
+      setStatus(el.status, "ok", "");
+      const cards = visible.map((it) => (it.media_type === "person" ? createPersonCard(it) : createTitleCard(it)));
       el.results.replaceChildren(...cards);
     }
 
@@ -207,23 +176,23 @@ export function mount(root, params = {}) {
   }
 
   // запрашивает search_tmdb для страницы и накапливает уникальные результаты при пагинации
-  async function runSearch(page = 1) {
+  async function runSearch(page = 1, forceRefresh = false) {
     if (loading) return;
     if (!rawQuery) {
       el.heading.textContent = t("page.search.heading_upper");
       el.meta.textContent = t("page.search.prompt");
-      setStatus("idle", t("page.search.empty_query"));
+      setStatus(el.status, "idle", t("page.search.empty_query"));
       return;
     }
 
     loading = true;
     el.btnMore.disabled = true;
-    if (page === 1) {
-      setStatus("busy", t("page.search.searching", { query: rawQuery }));
+    if (page === 1 || forceRefresh) {
+      setStatus(el.status, "busy", t("page.search.searching", { query: rawQuery }));
     }
 
     try {
-      const res = await invoke("search_tmdb", { query: rawQuery, page });
+      const res = await invoke("search_tmdb", { query: rawQuery, page, forceRefresh });
       if (destroyed) return;
 
       loadedOnce = true;
@@ -245,10 +214,7 @@ export function mount(root, params = {}) {
         }
       }
 
-      const modeLabel =
-        res.mode === "person"
-          ? t("page.search.mode_person")
-          : t("page.search.mode_titles");
+      const modeLabel = res.mode === "person" ? t("page.search.mode_person") : t("page.search.mode_titles");
       el.heading.textContent = t("page.search.heading_result", {
         mode: modeLabel,
         query: res.query,
@@ -261,7 +227,9 @@ export function mount(root, params = {}) {
       renderResults();
     } catch (err) {
       if (destroyed) return;
-      setStatus("error", t("page.search.err_search", { err }));
+      setStatus(el.status, "error", t("page.search.err_search", { err }), {
+        onRetry: () => runSearch(page, true),
+      });
     } finally {
       loading = false;
       if (!destroyed) el.btnMore.disabled = false;
@@ -280,9 +248,9 @@ export function mount(root, params = {}) {
     if (s.server_phase === "running") {
       runSearch(1);
     } else if (s.server_phase === "starting") {
-      setStatus("busy", t("common.waiting_lampac"));
+      setStatus(el.status, "busy", t("common.waiting_lampac"));
     } else {
-      setStatus("stopped", t("common.server_stopped"));
+      setStatus(el.status, "stopped", t("common.server_stopped"));
     }
   }
 
