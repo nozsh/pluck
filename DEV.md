@@ -33,7 +33,7 @@ sudo zypper in gcc pkg-config 'pkgconfig(webkit2gtk-4.1)' 'pkgconfig(librsvg-2.0
 
 Для остальных дистрибутивов см. [документацию Tauri](https://v2.tauri.app/start/prerequisites/).
 
-## Windows
+## Windows 10/11
 
 [Microsoft C++ Build Tools](https://v2.tauri.app/start/prerequisites/#microsoft-c-build-tools).
 
