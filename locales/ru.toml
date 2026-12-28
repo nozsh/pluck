@@ -234,6 +234,10 @@ data_empty = "Папка data/ пуста"
 err_remove_path = "Не удалось удалить {path}: {err}"
 cleared_all = "Папка data/ полностью очищена (удалено элементов: {count})"
 err_unknown_scope = "Неизвестная область очистки: {scope}"
+err_create_http_client = "Не удалось создать HTTP-клиент для скачивания init.conf: {err}"
+err_download_init_conf = "Не удалось скачать init.conf.default: {err}"
+err_download_init_conf_status = "Сервер вернул ошибку при скачивании init.conf.default: {err}"
+err_read_downloaded_init_conf = "Не удалось прочитать скачанный init.conf.default: {err}"
 
 [backend.updater]
 err_create_temp_dir = "Не удалось создать временную папку: {err}"
@@ -553,6 +557,7 @@ btn_clear_db = "Удалить БД"
 all_title = "Все данные (data/ + webview/)"
 all_desc = "Полная очистка cache, database и всех прочих файлов в data/, а так же webview/. Конфиг init.conf не затрагивается."
 btn_clear_all = "Удалить все из data/"
+btn_download = "Скачать актуальный init.conf"
 
 [page.config.units]
 b = "{value} B"
@@ -603,10 +608,20 @@ loading = "Читаю config/init.conf..."
 saving = "Сохраняю init.conf и перезапускаю Lampac..."
 saved_ok = "Конфиг сохранен, Lampac перезапущен."
 clearing = "Останавливаю Lampac, очищаю данные и запускаю сервер..."
+downloading = "Скачивание актуального init.conf и перезапуск Lampac..."
+downloaded_ok = "Актуальный init.conf скачан, Lampac перезапущен"
+
+[page.config.download]
+confirm_title = "Скачать актуальный init.conf"
+confirm_text = "Текущий файл config/init.conf будет перезаписан актуальной версией из репозитория. Все ваши изменения в конфиге будут утрачены."
+confirm_note = "Lampac будет остановлен на время замены файла и запущен заново."
+btn_confirm = "Скачать и заменить"
+error_title = "Ошибка скачивания init.conf"
 
 [page.config.log]
 saved = "[config] init.conf сохранен · {msg}"
 data = "[data] {msg}"
+downloaded = "Скачан актуальный init.conf · {msg}"
 
 [page.config.err]
 empty_file = "Файл пуст — ожидается JSON-объект { ... }"
@@ -617,6 +632,7 @@ load_config = "Не удалось загрузить init.conf: {err}"
 save_config = "Ошибка сохранения: {err}"
 read_stats = "Ошибка чтения data/: {err}"
 clear_data = "Ошибка очистки: {err}"
+download_config = "Не удалось скачать актуальный init.conf: {err}"
 
 [backend.shazam]
 err_cancelled = "Распознавание отменено"

@@ -674,6 +674,27 @@ async fn save_init_conf(
     start_lampac(app, server_state)
 }
 
+/// скачивает актуальный configs/init.conf.default из репозитория, перезаписывает config/init.conf и перезапускает Lampac (config.js)
+#[tauri::command]
+async fn download_default_init_conf(
+    app: tauri::AppHandle,
+    server_state: tauri::State<'_, server::LampacState>,
+) -> Result<config::DownloadedInitConf, String> {
+    // сначала скачиваем и валидируем в памяти, чтобы при ошибке сети не трогать сервер и рабочий конфиг
+    let downloaded = config::fetch_default_init_conf().await?;
+
+    if server_state.is_active() {
+        let _ = stop_lampac(app.clone(), server_state.clone());
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+
+    config::save_init_conf(&downloaded)?;
+    let content = config::read_init_conf()?;
+    let message = start_lampac(app, server_state)?;
+
+    Ok(config::DownloadedInitConf { content, message })
+}
+
 /// считает размер и число файлов в data/ (cache, database и остальное) для config.js
 #[tauri::command]
 fn get_data_stats() -> Result<config::DataStats, String> {
@@ -816,6 +837,7 @@ pub fn run() {
             update_app_settings,
             get_init_conf,
             save_init_conf,
+            download_default_init_conf,
             get_data_stats,
             clear_lampac_data,
             vlc::vlc_info,

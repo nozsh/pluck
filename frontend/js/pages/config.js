@@ -211,6 +211,7 @@ export function mount(root) {
   const q = (sel) => root.querySelector(sel);
   const el = {
     meta: q("#config-meta"),
+    btnDownload: q("#btn-config-download"),
     btnFormat: q("#btn-config-format"),
     btnReload: q("#btn-config-reload"),
     btnSave: q("#btn-config-save"),
@@ -219,6 +220,11 @@ export function mount(root) {
     highlight: q("#config-highlight"),
     code: q("#config-code"),
     textarea: q("#config-textarea"),
+    // диалоги скачивания актуального init.conf
+    downloadConfirmModal: q("#download-confirm-modal"),
+    btnDownloadConfirm: q("#btn-download-confirm"),
+    downloadErrorModal: q("#download-error-modal"),
+    downloadErrorText: q("#download-error-text"),
     // ссылки на элементы секции управления data/
     dataMeta: q("#data-stats-meta"),
     dataStatus: q("#data-status"),
@@ -329,6 +335,7 @@ export function mount(root) {
       el.validation.textContent = check.error;
     }
 
+    el.btnDownload.disabled = busy;
     el.btnFormat.disabled = busy || !check.ok;
     el.btnSave.disabled = busy || !check.ok || !dirty;
     el.btnReload.disabled = busy;
@@ -387,6 +394,45 @@ export function mount(root) {
     }
   }
 
+  // скачивает актуальный init.conf.default из репозитория, заменяет init.conf и перезапускает Lampac
+  async function downloadDefaultConfig() {
+    if (busy) return;
+    if (el.downloadConfirmModal.open) el.downloadConfirmModal.close();
+
+    busy = true;
+    setClearButtonsDisabled(true);
+    updateEditorState();
+    setStatus(el.status, "busy", t("page.config.status.downloading"));
+
+    try {
+      const res = await invoke("download_default_init_conf");
+      if (destroyed) return;
+      originalText = res.content;
+      el.textarea.value = res.content;
+      updateShazamProxyHint(res.content);
+      store.homeFeed = null;
+      invalidateWatchingList();
+      invalidateViewedList();
+      appendLog(t("page.config.log.downloaded", { msg: res.message }));
+      await refreshStatus();
+      if (destroyed) return;
+      setStatus(el.status, "ok", t("page.config.status.downloaded_ok"));
+    } catch (err) {
+      if (destroyed) return;
+      const errText = String(err);
+      setStatus(el.status, "error", t("page.config.err.download_config", { err: errText }));
+      el.downloadErrorText.textContent = errText;
+      el.downloadErrorModal.showModal();
+      await refreshStatus();
+    } finally {
+      busy = false;
+      if (!destroyed) {
+        setClearButtonsDisabled(false);
+        updateEditorState();
+      }
+    }
+  }
+
   // переформатирует JSON с отступом в два пробела
   function formatConfig() {
     const check = validateJsonText(el.textarea.value);
@@ -412,6 +458,18 @@ export function mount(root) {
       if (!el.btnSave.disabled) saveConfig();
     }
   });
+
+  el.btnDownload.addEventListener("click", () => {
+    if (busy) return;
+    el.downloadConfirmModal.showModal();
+  });
+  el.btnDownloadConfirm.addEventListener("click", downloadDefaultConfig);
+  for (const closeBtn of root.querySelectorAll("[data-close-download-modal]")) {
+    closeBtn.addEventListener("click", () => {
+      if (el.downloadConfirmModal.open) el.downloadConfirmModal.close();
+      if (el.downloadErrorModal.open) el.downloadErrorModal.close();
+    });
+  }
 
   el.btnFormat.addEventListener("click", formatConfig);
   el.btnReload.addEventListener("click", loadConfig);
@@ -454,8 +512,10 @@ export function mount(root) {
     }
   }
 
-  // закрывает оба диалога подтверждения
-  function closeConfirmModals() {
+  // закрывает все открытые диалоги страницы
+  function closeAllModals() {
+    if (el.downloadConfirmModal.open) el.downloadConfirmModal.close();
+    if (el.downloadErrorModal.open) el.downloadErrorModal.close();
     if (el.modal1.open) el.modal1.close();
     if (el.modal2.open) el.modal2.close();
   }
@@ -524,7 +584,8 @@ export function mount(root) {
   for (const cancelBtn of root.querySelectorAll("[data-cancel-confirm]")) {
     cancelBtn.addEventListener("click", () => {
       pendingScope = null;
-      closeConfirmModals();
+      if (el.modal1.open) el.modal1.close();
+      if (el.modal2.open) el.modal2.close();
     });
   }
 
@@ -541,6 +602,6 @@ export function mount(root) {
   // при размонтировании помечаем страницу уничтоженной и закрываем открытые диалоги
   return () => {
     destroyed = true;
-    closeConfirmModals();
+    closeAllModals();
   };
 }

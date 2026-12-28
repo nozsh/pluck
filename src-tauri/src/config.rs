@@ -315,6 +315,50 @@ pub fn save_init_conf(content: &str) -> Result<(), String> {
     atomic_write_via_tmp(&target, content)
 }
 
+// путь к актуальному шаблону init.conf в репозитории
+const REMOTE_DEFAULT_INIT_CONF_PATH: &str = "configs/init.conf.default";
+
+/// ответ команды download_default_init_conf: актуальный текст конфига и сообщение запуска Lampac
+#[derive(Debug, Clone, Serialize)]
+pub struct DownloadedInitConf {
+    pub content: String,
+    pub message: String,
+}
+
+/// скачивает актуальный configs/init.conf.default из репозитория и валидирует его как init.conf
+pub async fn fetch_default_init_conf() -> Result<String, String> {
+    let url = crate::updater::raw_file_url(REMOTE_DEFAULT_INIT_CONF_PATH)?;
+    let client = reqwest::Client::builder()
+        .user_agent(format!("pluck/{}", crate::updater::current_version()))
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(|e| i18n::tf("backend.config.err_create_http_client", &[("err", &e)]))?;
+
+    let resp = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| i18n::tf("backend.config.err_download_init_conf", &[("err", &e)]))?
+        .error_for_status()
+        .map_err(|e| {
+            i18n::tf(
+                "backend.config.err_download_init_conf_status",
+                &[("err", &e)],
+            )
+        })?;
+
+    let content = resp.text().await.map_err(|e| {
+        i18n::tf(
+            "backend.config.err_read_downloaded_init_conf",
+            &[("err", &e)],
+        )
+    })?;
+
+    validate_init_conf(&content)?;
+    Ok(content)
+}
+
 // рекурсивно считает байты и число файлов в папке, учитывая симлинки как файлы
 fn dir_stats(path: &Path) -> (u64, u64) {
     let mut bytes = 0u64;

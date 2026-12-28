@@ -44,20 +44,23 @@
     <div id="config-validation" class="config-validation bp-callout" data-status="ok"></div>
     <div id="config-status" class="bp-callout" data-status="idle" hidden></div>
 
-    <!-- подсветка синтаксиса под textarea: оба слоя синхронизированы по скроллу в config.js -->
-    <div class="json-editor bp-panel" id="json-editor">
-      <div class="json-editor__surface">
-        <pre class="json-editor__highlight" id="config-highlight" aria-hidden="true"><code id="config-code"></code></pre>
-        <textarea
-          id="config-textarea"
-          class="json-editor__input"
-          wrap="off"
-          spellcheck="false"
-          autocomplete="off"
-          autocapitalize="off"
-          autocorrect="off"
-          data-i18n-aria="page.config.editor_aria"
-        ></textarea>
+    <div class="bp-stack bp-gap-0">
+      <button id="btn-config-download" class="bp-btn" type="button" data-i18n="page.config.btn_download"></button>
+      <!-- подсветка синтаксиса под textarea: оба слоя синхронизированы по скроллу в config.js -->
+      <div class="json-editor bp-panel" id="json-editor" style="border-top: 0;">
+        <div class="json-editor__surface">
+          <pre class="json-editor__highlight" id="config-highlight" aria-hidden="true"><code id="config-code"></code></pre>
+          <textarea
+            id="config-textarea"
+            class="json-editor__input"
+            wrap="off"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="off"
+            autocorrect="off"
+            data-i18n-aria="page.config.editor_aria"
+          ></textarea>
+        </div>
       </div>
     </div>
 
@@ -112,6 +115,49 @@
       </div>
     </section>
   </div>
+
+  <!-- подтверждение скачивания актуального init.conf из репозитория -->
+  <dialog id="download-confirm-modal" class="bp-dialog--sm config-confirm-modal">
+    <div class="bp-panel" style="border: 0">
+      <header class="bp-panel-head">
+        <h3 class="bp-panel-title bp-m-0" style="font-size: 0.78rem" data-i18n="page.config.download.confirm_title"></h3>
+        <button type="button" class="bp-btn bp-btn--sm bp-btn--icon" data-close-download-modal data-i18n-aria="common.close">✕</button>
+      </header>
+      <div class="bp-panel-body">
+        <p data-i18n="page.config.download.confirm_text"></p>
+        <p class="bp-muted" data-i18n="page.config.download.confirm_note"></p>
+      </div>
+      <footer class="bp-panel-foot">
+        <div class="bp-flex bp-end bp-w-full bp-gap-2">
+          <button type="button" class="bp-btn bp-btn--sm" data-close-download-modal data-i18n="common.cancel"></button>
+          <button
+            id="btn-download-confirm"
+            type="button"
+            class="bp-btn bp-btn--sm bp-btn--danger"
+            data-i18n="page.config.download.btn_confirm"
+          ></button>
+        </div>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- модальное окно ошибки при скачивании актуального init.conf -->
+  <dialog id="download-error-modal" class="bp-dialog--sm config-confirm-modal">
+    <div class="bp-panel" style="border: 0">
+      <header class="bp-panel-head">
+        <h3 class="bp-panel-title bp-m-0" style="font-size: 0.78rem" data-i18n="page.config.download.error_title"></h3>
+        <button type="button" class="bp-btn bp-btn--sm bp-btn--icon" data-close-download-modal data-i18n-aria="common.close">✕</button>
+      </header>
+      <div class="bp-panel-body">
+        <p id="download-error-text" class="bp-callout bp-m-0" data-status="error"></p>
+      </div>
+      <footer class="bp-panel-foot">
+        <div class="bp-flex bp-end bp-w-full bp-gap-2">
+          <button type="button" class="bp-btn bp-btn--sm" data-close-download-modal data-i18n="common.close"></button>
+        </div>
+      </footer>
+    </div>
+  </dialog>
 
   <!-- первый шаг двойного подтверждения: описание выбранной области очистки -->
   <dialog id="confirm-modal-1" class="bp-dialog--sm config-confirm-modal">
