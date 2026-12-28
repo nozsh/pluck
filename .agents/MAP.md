@@ -82,60 +82,61 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 
 ### Commands (JS -> Rust)
 
-| Command                  | JS caller(s)                                                                                                   | Rust handler                                        |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `get_i18n_bundle`        | `frontend/js/i18n.js`                                                                                          | `src-tauri/src/lib.rs::get_i18n_bundle`             |
-| `take_pending_deep_link` | `frontend/js/router.js`                                                                                        | `src-tauri/src/lib.rs::take_pending_deep_link`      |
-| `get_runtime_status`     | `frontend/js/store.js`                                                                                         | `src-tauri/src/lib.rs::get_runtime_status`          |
-| `get_server_logs`        | `frontend/js/store.js`                                                                                         | `src-tauri/src/lib.rs::get_server_logs`             |
-| `check_updates`          | `frontend/js/store.js`                                                                                         | `src-tauri/src/lib.rs::check_updates`               |
-| `update_dotnet`          | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/lib.rs::update_dotnet`               |
-| `downgrade_dotnet`       | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/lib.rs::downgrade_dotnet`            |
-| `update_lampac`          | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/lib.rs::update_lampac`               |
-| `downgrade_lampac`       | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/lib.rs::downgrade_lampac`            |
-| `update_app`             | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/lib.rs::update_app`                  |
-| `start_lampac`           | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/lib.rs::start_lampac`                |
-| `stop_lampac`            | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/lib.rs::stop_lampac`                 |
-| `get_home_feed`          | `frontend/js/store.js`                                                                                         | `src-tauri/src/lib.rs::get_home_feed`               |
-| `get_media_details`      | `frontend/js/pages/title.js`                                                                                   | `src-tauri/src/lib.rs::get_media_details`           |
-| `get_media_collection`   | `frontend/js/pages/title.js`                                                                                   | `src-tauri/src/lib.rs::get_media_collection`        |
-| `get_person_details`     | `frontend/js/pages/person.js`                                                                                  | `src-tauri/src/lib.rs::get_person_details`          |
-| `search_tmdb`            | `frontend/js/pages/search.js`                                                                                  | `src-tauri/src/lib.rs::search_tmdb`                 |
-| `get_video_sources`      | `frontend/js/components/video-tab.js`, `frontend/js/components/player.js`                                      | `src-tauri/src/lib.rs::get_video_sources`           |
-| `resolve_video_stream`   | `frontend/js/components/player.js`                                                                             | `src-tauri/src/lib.rs::resolve_video_stream`        |
-| `probe_stream`           | `frontend/js/components/player.js`                                                                             | `src-tauri/src/lib.rs::probe_stream`                |
-| `fetch_subtitle_vtt`     | `frontend/js/components/player/subtitles.js`                                                                   | `src-tauri/src/lib.rs::fetch_subtitle_vtt`          |
-| `get_watching_list`      | `frontend/js/store.js`                                                                                         | `src-tauri/src/lib.rs::get_watching_list`           |
-| `get_viewed_list`        | `frontend/js/store.js`                                                                                         | `src-tauri/src/lib.rs::get_viewed_list`             |
-| `get_later_list`         | `frontend/js/store.js`                                                                                         | `src-tauri/src/lib.rs::get_later_list`              |
-| `get_title_sync`         | `frontend/js/pages/title.js`                                                                                   | `src-tauri/src/lib.rs::get_title_sync`              |
-| `commit_watch_progress`  | `frontend/js/components/player/progress.js`                                                                    | `src-tauri/src/lib.rs::commit_watch_progress`       |
-| `mark_title_viewed`      | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                                                      | `src-tauri/src/lib.rs::mark_title_viewed`           |
-| `add_to_later`           | `frontend/js/pages/title.js`                                                                                   | `src-tauri/src/lib.rs::add_to_later`                |
-| `remove_from_watching`   | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                                                      | `src-tauri/src/lib.rs::remove_from_watching`        |
-| `remove_from_viewed`     | `frontend/js/pages/root.js`                                                                                    | `src-tauri/src/lib.rs::remove_from_viewed`          |
-| `remove_from_later`      | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                                                      | `src-tauri/src/lib.rs::remove_from_later`           |
-| `return_to_watching`     | `frontend/js/pages/root.js`                                                                                    | `src-tauri/src/lib.rs::return_to_watching`          |
-| `get_app_settings`       | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::get_app_settings`            |
-| `update_app_settings`    | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::update_app_settings`         |
-| `get_init_conf`          | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::get_init_conf`               |
-| `save_init_conf`         | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::save_init_conf`              |
-| `get_data_stats`         | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::get_data_stats`              |
-| `clear_lampac_data`      | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::clear_lampac_data`           |
-| `vlc_info`               | `frontend/js/components/player/vlc-bridge.js`                                                                  | `src-tauri/src/vlc.rs::vlc_info`                    |
-| `open_in_vlc`            | `frontend/js/components/player/vlc-bridge.js`                                                                  | `src-tauri/src/vlc.rs::open_in_vlc`                 |
-| `close_vlc_session`      | `frontend/js/components/player/vlc-bridge.js`                                                                  | `src-tauri/src/vlc.rs::close_vlc_session`           |
-| `vlc_prepare_shazam`     | `frontend/js/components/player/shazam.js`                                                                      | `src-tauri/src/vlc.rs::vlc_prepare_shazam`          |
-| `save_still`             | `frontend/js/components/player/stills.js`                                                                      | `src-tauri/src/stills.rs::save_still`               |
-| `open_stills_dir`        | `frontend/js/components/player/stills.js`                                                                      | `src-tauri/src/stills.rs::open_stills_dir`          |
-| `open_external_url`      | `frontend/js/router.js`, `frontend/js/components/player/shazam.js`, `frontend/js/components/shazam-history.js` | `src-tauri/src/external.rs::open_external_url`      |
-| `open_license`           | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/external.rs::open_license`           |
-| `shazam_recognize`       | `frontend/js/components/player/shazam.js`                                                                      | `src-tauri/src/shazam/mod.rs::shazam_recognize`     |
-| `shazam_cancel`          | `frontend/js/components/player/shazam.js`                                                                      | `src-tauri/src/shazam/mod.rs::shazam_cancel`        |
-| `shazam_list_tracks`     | `frontend/js/components/shazam-history.js`                                                                     | `src-tauri/src/shazam/mod.rs::shazam_list_tracks`   |
-| `shazam_delete_track`    | `frontend/js/components/shazam-history.js`                                                                     | `src-tauri/src/shazam/mod.rs::shazam_delete_track`  |
-| `shazam_clear_history`   | `frontend/js/components/shazam-history.js`                                                                     | `src-tauri/src/shazam/mod.rs::shazam_clear_history` |
-| `shazam_get_stats`       | `frontend/js/components/shazam-history.js`                                                                     | `src-tauri/src/shazam/mod.rs::shazam_get_stats`     |
+| Command                      | JS caller(s)                                                                                                   | Rust handler                                        |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `get_i18n_bundle`            | `frontend/js/i18n.js`                                                                                          | `src-tauri/src/lib.rs::get_i18n_bundle`             |
+| `take_pending_deep_link`     | `frontend/js/router.js`                                                                                        | `src-tauri/src/lib.rs::take_pending_deep_link`      |
+| `get_runtime_status`         | `frontend/js/store.js`                                                                                         | `src-tauri/src/lib.rs::get_runtime_status`          |
+| `get_server_logs`            | `frontend/js/store.js`                                                                                         | `src-tauri/src/lib.rs::get_server_logs`             |
+| `check_updates`              | `frontend/js/store.js`                                                                                         | `src-tauri/src/lib.rs::check_updates`               |
+| `update_dotnet`              | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/lib.rs::update_dotnet`               |
+| `downgrade_dotnet`           | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/lib.rs::downgrade_dotnet`            |
+| `update_lampac`              | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/lib.rs::update_lampac`               |
+| `downgrade_lampac`           | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/lib.rs::downgrade_lampac`            |
+| `update_app`                 | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/lib.rs::update_app`                  |
+| `start_lampac`               | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/lib.rs::start_lampac`                |
+| `stop_lampac`                | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/lib.rs::stop_lampac`                 |
+| `get_home_feed`              | `frontend/js/store.js`                                                                                         | `src-tauri/src/lib.rs::get_home_feed`               |
+| `get_media_details`          | `frontend/js/pages/title.js`                                                                                   | `src-tauri/src/lib.rs::get_media_details`           |
+| `get_media_collection`       | `frontend/js/pages/title.js`                                                                                   | `src-tauri/src/lib.rs::get_media_collection`        |
+| `get_person_details`         | `frontend/js/pages/person.js`                                                                                  | `src-tauri/src/lib.rs::get_person_details`          |
+| `search_tmdb`                | `frontend/js/pages/search.js`                                                                                  | `src-tauri/src/lib.rs::search_tmdb`                 |
+| `get_video_sources`          | `frontend/js/components/video-tab.js`, `frontend/js/components/player.js`                                      | `src-tauri/src/lib.rs::get_video_sources`           |
+| `resolve_video_stream`       | `frontend/js/components/player.js`                                                                             | `src-tauri/src/lib.rs::resolve_video_stream`        |
+| `probe_stream`               | `frontend/js/components/player.js`                                                                             | `src-tauri/src/lib.rs::probe_stream`                |
+| `fetch_subtitle_vtt`         | `frontend/js/components/player/subtitles.js`                                                                   | `src-tauri/src/lib.rs::fetch_subtitle_vtt`          |
+| `get_watching_list`          | `frontend/js/store.js`                                                                                         | `src-tauri/src/lib.rs::get_watching_list`           |
+| `get_viewed_list`            | `frontend/js/store.js`                                                                                         | `src-tauri/src/lib.rs::get_viewed_list`             |
+| `get_later_list`             | `frontend/js/store.js`                                                                                         | `src-tauri/src/lib.rs::get_later_list`              |
+| `get_title_sync`             | `frontend/js/pages/title.js`                                                                                   | `src-tauri/src/lib.rs::get_title_sync`              |
+| `commit_watch_progress`      | `frontend/js/components/player/progress.js`                                                                    | `src-tauri/src/lib.rs::commit_watch_progress`       |
+| `mark_title_viewed`          | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                                                      | `src-tauri/src/lib.rs::mark_title_viewed`           |
+| `add_to_later`               | `frontend/js/pages/title.js`                                                                                   | `src-tauri/src/lib.rs::add_to_later`                |
+| `remove_from_watching`       | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                                                      | `src-tauri/src/lib.rs::remove_from_watching`        |
+| `remove_from_viewed`         | `frontend/js/pages/root.js`                                                                                    | `src-tauri/src/lib.rs::remove_from_viewed`          |
+| `remove_from_later`          | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                                                      | `src-tauri/src/lib.rs::remove_from_later`           |
+| `return_to_watching`         | `frontend/js/pages/root.js`                                                                                    | `src-tauri/src/lib.rs::return_to_watching`          |
+| `get_app_settings`           | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::get_app_settings`            |
+| `update_app_settings`        | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::update_app_settings`         |
+| `get_init_conf`              | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::get_init_conf`               |
+| `save_init_conf`             | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::save_init_conf`              |
+| `download_default_init_conf` | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::download_default_init_conf`  |
+| `get_data_stats`             | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::get_data_stats`              |
+| `clear_lampac_data`          | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::clear_lampac_data`           |
+| `vlc_info`                   | `frontend/js/components/player/vlc-bridge.js`                                                                  | `src-tauri/src/vlc.rs::vlc_info`                    |
+| `open_in_vlc`                | `frontend/js/components/player/vlc-bridge.js`                                                                  | `src-tauri/src/vlc.rs::open_in_vlc`                 |
+| `close_vlc_session`          | `frontend/js/components/player/vlc-bridge.js`                                                                  | `src-tauri/src/vlc.rs::close_vlc_session`           |
+| `vlc_prepare_shazam`         | `frontend/js/components/player/shazam.js`                                                                      | `src-tauri/src/vlc.rs::vlc_prepare_shazam`          |
+| `save_still`                 | `frontend/js/components/player/stills.js`                                                                      | `src-tauri/src/stills.rs::save_still`               |
+| `open_stills_dir`            | `frontend/js/components/player/stills.js`                                                                      | `src-tauri/src/stills.rs::open_stills_dir`          |
+| `open_external_url`          | `frontend/js/router.js`, `frontend/js/components/player/shazam.js`, `frontend/js/components/shazam-history.js` | `src-tauri/src/external.rs::open_external_url`      |
+| `open_license`               | `frontend/js/pages/update.js`                                                                                  | `src-tauri/src/external.rs::open_license`           |
+| `shazam_recognize`           | `frontend/js/components/player/shazam.js`                                                                      | `src-tauri/src/shazam/mod.rs::shazam_recognize`     |
+| `shazam_cancel`              | `frontend/js/components/player/shazam.js`                                                                      | `src-tauri/src/shazam/mod.rs::shazam_cancel`        |
+| `shazam_list_tracks`         | `frontend/js/components/shazam-history.js`                                                                     | `src-tauri/src/shazam/mod.rs::shazam_list_tracks`   |
+| `shazam_delete_track`        | `frontend/js/components/shazam-history.js`                                                                     | `src-tauri/src/shazam/mod.rs::shazam_delete_track`  |
+| `shazam_clear_history`       | `frontend/js/components/shazam-history.js`                                                                     | `src-tauri/src/shazam/mod.rs::shazam_clear_history` |
+| `shazam_get_stats`           | `frontend/js/components/shazam-history.js`                                                                     | `src-tauri/src/shazam/mod.rs::shazam_get_stats`     |
 
 ### Events (Rust -> JS)
 
