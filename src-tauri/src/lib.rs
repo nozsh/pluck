@@ -392,13 +392,16 @@ fn stop_lampac(
 /// возвращает подборки TMDB для главной страницы; требует запущенный Lampac
 #[tauri::command]
 async fn get_home_feed(
+    force_refresh: Option<bool>,
     server_state: tauri::State<'_, server::LampacState>,
     tmdb_state: tauri::State<'_, tmdb::TmdbState>,
 ) -> Result<tmdb::HomeFeed, String> {
     if !server_state.is_active() {
         return Err(i18n::t("backend.lib.err_server_not_running"));
     }
-    tmdb_state.fetch_home_feed().await
+    tmdb_state
+        .fetch_home_feed(force_refresh.unwrap_or(false))
+        .await
 }
 
 /// загружает метаданные фильма или сериала для страницы title.js
@@ -406,13 +409,16 @@ async fn get_home_feed(
 async fn get_media_details(
     media_type: String,
     id: u64,
+    force_refresh: Option<bool>,
     server_state: tauri::State<'_, server::LampacState>,
     tmdb_state: tauri::State<'_, tmdb::TmdbState>,
 ) -> Result<tmdb::MediaDetails, String> {
     if !server_state.is_active() {
         return Err(i18n::t("backend.lib.err_server_not_running"));
     }
-    tmdb_state.fetch_media_details(&media_type, id).await
+    tmdb_state
+        .fetch_media_details(&media_type, id, force_refresh.unwrap_or(false))
+        .await
 }
 
 /// загружает части коллекции фильма для виджета "Из серии" на странице title.js
@@ -615,26 +621,32 @@ async fn return_to_watching(
 async fn search_tmdb(
     query: String,
     page: Option<u32>,
+    force_refresh: Option<bool>,
     server_state: tauri::State<'_, server::LampacState>,
     tmdb_state: tauri::State<'_, tmdb::TmdbState>,
 ) -> Result<tmdb::SearchResponse, String> {
     if !server_state.is_active() {
         return Err(i18n::t("backend.lib.err_server_not_running"));
     }
-    tmdb_state.search(&query, page.unwrap_or(1)).await
+    tmdb_state
+        .search(&query, page.unwrap_or(1), force_refresh.unwrap_or(false))
+        .await
 }
 
 /// загружает биографию и фильмографию персоны для person.js
 #[tauri::command]
 async fn get_person_details(
     id: u64,
+    force_refresh: Option<bool>,
     server_state: tauri::State<'_, server::LampacState>,
     tmdb_state: tauri::State<'_, tmdb::TmdbState>,
 ) -> Result<tmdb::PersonDetails, String> {
     if !server_state.is_active() {
         return Err(i18n::t("backend.lib.err_server_not_running"));
     }
-    tmdb_state.fetch_person_details(id).await
+    tmdb_state
+        .fetch_person_details(id, force_refresh.unwrap_or(false))
+        .await
 }
 
 /// читает общие настройки приложения из config/app.json (при отсутствии файла возвращает дефолты)

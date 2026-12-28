@@ -190,6 +190,7 @@ impl TmdbState {
         endpoint: &str,
         extra_query: &str,
         err_ctx: &str,
+        force_refresh: bool,
     ) -> Result<T, String> {
         let (base_url, api_key) = self.ready_context().await?;
         get_tmdb_json(
@@ -199,12 +200,13 @@ impl TmdbState {
             endpoint,
             extra_query,
             err_ctx,
+            force_refresh,
         )
         .await
     }
 
     /// загружает четыре подборки главной страницы параллельно через TMDB-прокси Lampac (get_home_feed)
-    pub async fn fetch_home_feed(&self) -> Result<HomeFeed, String> {
+    pub async fn fetch_home_feed(&self, force_refresh: bool) -> Result<HomeFeed, String> {
         let (base_url, api_key) = self.ready_context().await?;
 
         // id, заголовки и эндпоинты секций ожидает frontend/js/pages/root.js
@@ -243,7 +245,7 @@ impl TmdbState {
 
             handles.push(tokio::task::spawn(async move {
                 // ошибка одной подборки не ломает остальные, она возвращается в поле error секции
-                match fetch_list(&client, &base, &key, endpoint, forced_type).await {
+                match fetch_list(&client, &base, &key, endpoint, forced_type, force_refresh).await {
                     Ok(items) => MediaSection {
                         id,
                         title,
@@ -277,6 +279,7 @@ impl TmdbState {
         &self,
         media_type: &str,
         id: u64,
+        force_refresh: bool,
     ) -> Result<MediaDetails, String> {
         if media_type != "movie" && media_type != "tv" {
             return Err(i18n::tf(
@@ -299,6 +302,7 @@ impl TmdbState {
             &endpoint,
             "append_to_response=credits,external_ids,translations",
             &err_ctx,
+            force_refresh,
         )
         .await?;
 
@@ -448,7 +452,11 @@ impl TmdbState {
     }
 
     /// загружает данные персоны и объединенные актерские и съемочные кредиты для person.js
-    pub async fn fetch_person_details(&self, id: u64) -> Result<PersonDetails, String> {
+    pub async fn fetch_person_details(
+        &self,
+        id: u64,
+        force_refresh: bool,
+    ) -> Result<PersonDetails, String> {
         let (base_url, api_key) = self.ready_context().await?;
 
         let endpoint = format!("person/{id}");
@@ -460,6 +468,7 @@ impl TmdbState {
             &endpoint,
             "append_to_response=combined_credits",
             &err_ctx,
+            force_refresh,
         )
         .await?;
 
@@ -500,7 +509,12 @@ impl TmdbState {
     }
 
     /// ищет тайтлы или персон; префикс "u:" включает поиск персон (search.js)
-    pub async fn search(&self, raw_query: &str, page: u32) -> Result<SearchResponse, String> {
+    pub async fn search(
+        &self,
+        raw_query: &str,
+        page: u32,
+        force_refresh: bool,
+    ) -> Result<SearchResponse, String> {
         let trimmed = raw_query.trim();
         // префикс "u:" переключает поиск на людей, иначе ищем фильмы и сериалы
         let (is_person, clean_query) =
@@ -532,6 +546,7 @@ impl TmdbState {
             endpoint,
             &extra_query,
             &i18n::t("backend.tmdb.ctx_search"),
+            force_refresh,
         )
         .await?;
 
@@ -630,7 +645,7 @@ impl TmdbState {
             "backend.tmdb.ctx_collection",
             &[("collection_id", &collection_id)],
         );
-        let raw: TmdbRawCollection = self.fetch_tmdb_json(&endpoint, "", &err_ctx).await?;
+        let raw: TmdbRawCollection = self.fetch_tmdb_json(&endpoint, "", &err_ctx, false).await?;
 
         // части без даты выхода считаем будущими и ставим в конец списка
         let mut raw_parts = raw.parts;
@@ -1087,6 +1102,14 @@ fn extract_english_title(raw: &TmdbRawDetails, media_type: &str) -> Option<Strin
     best.map(|(_, name)| name)
 }
 
+// возвращает текущий unix-timestamp в миллисекундах для обхода кеша прокси Lampac
+fn refresh_nonce() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
+}
+
 // выполняет GET к TMDB/CUB через прокси Lampac и разбирает JSON, единый путь для всех запросов
 async fn get_tmdb_json<T: DeserializeOwned>(
     client: &reqwest::Client,
@@ -1095,17 +1118,27 @@ async fn get_tmdb_json<T: DeserializeOwned>(
     endpoint: &str,
     extra_query: &str,
     err_ctx: &str,
+    force_refresh: bool,
 ) -> Result<T, String> {
-    let query = if extra_query.is_empty() {
+    let mut query = if extra_query.is_empty() {
         format!("api_key={api_key}&language=ru-RU")
     } else {
         format!("api_key={api_key}&language=ru-RU&{extra_query}")
     };
+    if force_refresh {
+        // уникальный параметр меняет ключ кеша прокси Lampac, не отключая обычное кеширование
+        query.push_str(&format!("&_r={}", refresh_nonce()));
+    }
     let url = api_url(base_url, endpoint, &query);
 
-    let body = client
+    let mut req = client
         .get(&url)
-        .header(reqwest::header::ACCEPT_ENCODING, "identity")
+        .header(reqwest::header::ACCEPT_ENCODING, "identity");
+    if force_refresh {
+        req = req.header(reqwest::header::CACHE_CONTROL, "no-cache");
+    }
+
+    let body = req
         .send()
         .await
         .map_err(|e| {
@@ -1143,9 +1176,18 @@ async fn fetch_list(
     api_key: &str,
     endpoint: &str,
     forced_type: Option<&str>,
+    force_refresh: bool,
 ) -> Result<Vec<MediaCard>, String> {
-    let parsed: TmdbListResponse =
-        get_tmdb_json(client, base_url, api_key, endpoint, "page=1", endpoint).await?;
+    let parsed: TmdbListResponse = get_tmdb_json(
+        client,
+        base_url,
+        api_key,
+        endpoint,
+        "page=1",
+        endpoint,
+        force_refresh,
+    )
+    .await?;
 
     let items = parsed
         .results
