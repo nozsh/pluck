@@ -36,13 +36,13 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `frontend/js/pages/title.js`: Movie and series detail page controller managing metadata rendering, resume actions, poster later/share buttons, the collection widget, and the info/video tabs.
 - `frontend/js/pages/person.js`: Person detail page controller rendering biography data, the share button, and filterable, sortable filmography credits.
 - `frontend/js/pages/search.js`: Search results page controller supporting paginated title and person queries with media-type filtering.
-- `frontend/js/pages/config.js`: Configuration controller managing the Shazam proxy toggle, the `init.conf` JSON editor with syntax highlighting, and double-confirmed `data/` clearing.
+- `frontend/js/pages/config.js`: Configuration controller managing `config/app.json` app settings via generic `data-setting` bindings, the `init.conf` JSON editor with syntax highlighting, and double-confirmed `data/` clearing.
 - `frontend/js/pages/update.js`: Runtime and app updates page controller managing .NET/Lampac updates and downgrades, Pluck self-updates, server start/stop controls, footer repo/license links, and log output.
 - `frontend/pages/root.html`: HTML template for the home feed, watching, later, and viewed tabs.
 - `frontend/pages/title.html`: HTML template for title details, video source filters, and the modal video player.
 - `frontend/pages/person.html`: HTML template for person details and filmography listings.
 - `frontend/pages/search.html`: HTML template for search results and pagination controls.
-- `frontend/pages/config.html`: HTML template for the Shazam proxy toggle, the `init.conf` JSON editor, data storage cards, and confirmation dialogs.
+- `frontend/pages/config.html`: HTML template for the `config/app.json` app settings panel, the `init.conf` JSON editor, data storage cards, and confirmation dialogs.
 - `frontend/pages/update.html`: HTML template for runtime/app version cards, server controls, and the live log terminal.
 
 ## Backend
@@ -59,7 +59,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `src-tauri/src/tmdb.rs`: Metadata client fetching home feeds, title details, person details, search results, and movie collections through Lampac's TMDB/CUB proxy.
 - `src-tauri/src/video.rs`: Video source aggregator querying Lampac balancers, normalizing voice names, resolving and probing streams, and converting subtitles to WebVTT.
 - `src-tauri/src/sync.rs`: Watch-state synchronization client reading and persisting timecodes plus watching, later, and viewed items via Lampac's storage and timecode APIs.
-- `src-tauri/src/config.rs`: User `init.conf` validation, proxy-list reading, and atomic persistence plus Lampac `data/` usage statistics and scoped cleanup.
+- `src-tauri/src/config.rs`: App settings (`config/app.json`) fault-tolerant loading and atomic patch persistence, user `init.conf` validation, proxy-list reading, and atomic persistence plus Lampac `data/` usage statistics and scoped cleanup.
 - `src-tauri/src/updater.rs`: Self-updater for the Pluck binary checking GitHub Releases, downloading and extracting platform archives, replacing the executable, and restarting.
 - `src-tauri/src/vlc.rs`: External VLC player integration handling binary discovery, HTTP-interface launch, session tracking, progress polling, Shazam playback preparation, and process termination.
 - `src-tauri/src/stills.rs`: Video still persistence saving full-resolution PNG frames to `stills/` with sanitized unique filenames and opening the folder in the system file manager.
@@ -68,7 +68,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 - `src-tauri/src/shazam/audio.rs`: In-memory stream audio extractor and decoder supporting HLS, DASH, and HTTP Range direct containers via Symphonia with optional system `ffmpeg` fallback to 16 kHz mono PCM.
 - `src-tauri/src/shazam/fingerprint.rs`: Wrapper around `songrec-lib` generating Shazam audio signatures from 16 kHz mono PCM buffers.
 - `src-tauri/src/shazam/client.rs`: Direct Shazam discovery v5 HTTP client with strict `.no_proxy()` isolation and opt-in `init.conf` SOCKS5/HTTP proxy fallback.
-- `src-tauri/src/shazam/db.rs`: Bundled SQLite (`data/shazam.db`) persistence layer storing deduplicated recognized tracks with paginated Unicode search, history cleanup, and module settings.
+- `src-tauri/src/shazam/db.rs`: Bundled SQLite (`data/shazam.db`) persistence layer storing deduplicated recognized tracks with paginated Unicode search, history cleanup, and database stats.
 
 ## Configs
 
@@ -116,6 +116,8 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 | `remove_from_viewed`     | `frontend/js/pages/root.js`                                                                                    | `src-tauri/src/lib.rs::remove_from_viewed`          |
 | `remove_from_later`      | `frontend/js/pages/root.js`, `frontend/js/pages/title.js`                                                      | `src-tauri/src/lib.rs::remove_from_later`           |
 | `return_to_watching`     | `frontend/js/pages/root.js`                                                                                    | `src-tauri/src/lib.rs::return_to_watching`          |
+| `get_app_settings`       | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::get_app_settings`            |
+| `update_app_settings`    | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::update_app_settings`         |
 | `get_init_conf`          | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::get_init_conf`               |
 | `save_init_conf`         | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::save_init_conf`              |
 | `get_data_stats`         | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/lib.rs::get_data_stats`              |
@@ -133,8 +135,7 @@ The `repomix/` contains snapshots of the codebase. **Never edit files in `repomi
 | `shazam_list_tracks`     | `frontend/js/components/shazam-history.js`                                                                     | `src-tauri/src/shazam/mod.rs::shazam_list_tracks`   |
 | `shazam_delete_track`    | `frontend/js/components/shazam-history.js`                                                                     | `src-tauri/src/shazam/mod.rs::shazam_delete_track`  |
 | `shazam_clear_history`   | `frontend/js/components/shazam-history.js`                                                                     | `src-tauri/src/shazam/mod.rs::shazam_clear_history` |
-| `shazam_get_settings`    | `frontend/js/pages/config.js`, `frontend/js/components/shazam-history.js`                                      | `src-tauri/src/shazam/mod.rs::shazam_get_settings`  |
-| `shazam_set_settings`    | `frontend/js/pages/config.js`                                                                                  | `src-tauri/src/shazam/mod.rs::shazam_set_settings`  |
+| `shazam_get_stats`       | `frontend/js/components/shazam-history.js`                                                                     | `src-tauri/src/shazam/mod.rs::shazam_get_stats`     |
 
 ### Events (Rust -> JS)
 
