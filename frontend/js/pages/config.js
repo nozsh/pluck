@@ -1,5 +1,5 @@
-// редактор config/init.conf: читает и сохраняет файл через get_init_conf и save_init_conf,
-// проверяет JSON и запрещает комментарии, а также управляет очисткой data/ через get_data_stats и clear_lampac_data
+// страница настроек: общие настройки приложения (config/app.json), редактор config/init.conf
+// с проверкой JSON без комментариев и управление очисткой data/ через get_data_stats и clear_lampac_data
 import {
   store,
   invoke,
@@ -30,6 +30,46 @@ function fmtBytes(bytes) {
   return t("page.config.units.gb", {
     value: (b / (1024 * 1024 * 1024)).toFixed(2),
   });
+}
+
+// читает вложенное значение из объекта настроек по пути вида "shazam.use_proxy"
+function getByPath(obj, path) {
+  return path.split(".").reduce((acc, key) => (acc && typeof acc === "object" ? acc[key] : undefined), obj);
+}
+
+// строит вложенный JSON-патч из пути вида "shazam.use_proxy" и значения
+function buildPatch(path, value) {
+  const keys = path.split(".");
+  const root = {};
+  let cur = root;
+  for (let i = 0; i < keys.length - 1; i++) {
+    cur[keys[i]] = {};
+    cur = cur[keys[i]];
+  }
+  cur[keys[keys.length - 1]] = value;
+  return root;
+}
+
+// читает значение из DOM-контрола настройки с учетом типа поля
+function readControlValue(control) {
+  if (control.type === "checkbox") return Boolean(control.checked);
+  if (control.type === "number" || control.type === "range") return Number(control.value);
+  return control.value;
+}
+
+// записывает значение в DOM-контрол настройки
+function writeControlValue(control, value) {
+  if (control.type === "checkbox") {
+    control.checked = Boolean(value);
+  } else if (value !== undefined && value !== null) {
+    control.value = String(value);
+  }
+}
+
+// проверяет, задан ли в распарсенном init.conf хотя бы один непустой адрес в proxy.list
+function hasInitConfProxies(parsed) {
+  const list = parsed?.proxy?.list;
+  return Array.isArray(list) && list.some((v) => typeof v === "string" && v.trim().length > 0);
 }
 
 // ищет комментарии // и /* */ строго вне строковых литералов, чтобы показать позицию ошибки в init.conf
@@ -195,57 +235,71 @@ export function mount(root) {
     confirm2Title: q("#confirm-2-title"),
     confirm2Text: q("#confirm-2-text"),
     btnConfirm2Exec: q("#btn-confirm-2-exec"),
-    // ссылки на элементы секции настроек Shazam
-    shazamUseProxy: q("#shazam-use-proxy"),
+    // ссылки на элементы секции настроек приложения (config/app.json)
+    appSettingsPanel: q("#app-settings-panel"),
+    appSettingsStatus: q("#app-settings-status"),
+    settingControls: Array.from(root.querySelectorAll("[data-setting]")),
     shazamProxyHint: q("#shazam-proxy-hint"),
-    shazamStatus: q("#shazam-status"),
   };
 
   let destroyed = false;
   let originalText = "";
   let busy = false;
   let pendingScope = null;
+  let appSettings = {};
 
-  // настройки Shazam и статистика data/shazam.db
+  // общие настройки приложения (config/app.json)
 
-  // отображает актуальное состояние чекбокса прокси Shazam и подсказку по proxy.list
-  function applyShazamSettings(s) {
-    if (!s) return;
-    if (el.shazamUseProxy) {
-      el.shazamUseProxy.checked = Boolean(s.use_proxy);
-    }
-    if (el.shazamProxyHint) {
-      el.shazamProxyHint.hidden = Boolean(s.has_init_conf_proxies);
+  // раскладывает объект настроек по всем контролам с data-setting
+  function applyAppSettings(settings) {
+    appSettings = settings && typeof settings === "object" ? settings : {};
+    for (const ctrl of el.settingControls) {
+      writeControlValue(ctrl, getByPath(appSettings, ctrl.dataset.setting));
     }
   }
 
-  // запрашивает shazam_get_settings для отображения флага прокси и размера shazam.db
-  async function loadShazamSettings() {
+  // показывает предупреждение по Shazam, если в сохраненном init.conf пуст proxy.list
+  function updateShazamProxyHint(initConfText) {
+    if (!el.shazamProxyHint) return;
+    const check = validateJsonText(initConfText);
+    el.shazamProxyHint.hidden = check.ok && hasInitConfProxies(check.parsed);
+  }
+
+  // загружает config/app.json через get_app_settings
+  async function loadAppSettings() {
     try {
-      const s = await invoke("shazam_get_settings");
+      const settings = await invoke("get_app_settings");
       if (destroyed) return;
-      applyShazamSettings(s);
+      applyAppSettings(settings);
     } catch (err) {
       if (destroyed) return;
-      setStatus(el.shazamStatus, "error", t("page.config.shazam.err_load", { err }));
+      setStatus(el.appSettingsStatus, "error", t("page.config.app.err_load", { err }));
     }
   }
 
-  el.shazamUseProxy?.addEventListener("change", async () => {
-    const nextVal = Boolean(el.shazamUseProxy.checked);
-    el.shazamUseProxy.disabled = true;
+  // единый обработчик для всех контролов настроек приложения с откатом при ошибке записи
+  el.appSettingsPanel?.addEventListener("change", async (e) => {
+    const ctrl = e.target.closest("[data-setting]");
+    if (!ctrl) return;
+    const path = ctrl.dataset.setting;
+    const prevValue = getByPath(appSettings, path);
+    const nextValue = readControlValue(ctrl);
+
+    ctrl.disabled = true;
     try {
-      const updated = await invoke("shazam_set_settings", { useProxy: nextVal });
+      const updated = await invoke("update_app_settings", {
+        patch: buildPatch(path, nextValue),
+      });
       if (destroyed) return;
-      applyShazamSettings(updated);
-      setStatus(el.shazamStatus, "ok", "");
+      applyAppSettings(updated);
+      setStatus(el.appSettingsStatus, "ok", "");
     } catch (err) {
       if (destroyed) return;
-      el.shazamUseProxy.checked = !nextVal;
-      setStatus(el.shazamStatus, "error", t("page.config.shazam.err_save", { err }));
+      writeControlValue(ctrl, prevValue);
+      setStatus(el.appSettingsStatus, "error", t("page.config.app.err_save", { err }));
     } finally {
-      if (!destroyed && el.shazamUseProxy) {
-        el.shazamUseProxy.disabled = false;
+      if (!destroyed) {
+        ctrl.disabled = false;
       }
     }
   });
@@ -290,6 +344,7 @@ export function mount(root) {
       if (destroyed) return;
       originalText = text;
       el.textarea.value = text;
+      updateShazamProxyHint(text);
       setStatus(el.status, "ok", "");
     } catch (err) {
       if (destroyed) return;
@@ -315,12 +370,12 @@ export function mount(root) {
       const msg = await invoke("save_init_conf", { content: text });
       if (destroyed) return;
       originalText = text;
+      updateShazamProxyHint(text);
       store.homeFeed = null;
       invalidateWatchingList();
       invalidateViewedList();
       appendLog(t("page.config.log.saved", { msg }));
       await refreshStatus();
-      await loadShazamSettings();
       if (destroyed) return;
       setStatus(el.status, "ok", t("page.config.status.saved_ok"));
     } catch (err) {
@@ -428,7 +483,6 @@ export function mount(root) {
   });
 
   // останавливает Lampac, очищает выбранную область через clear_lampac_data и запускает сервер заново
-  // подтверждение на втором шаге: очищает историю Shazam или выбранную область data/ Lampac
   el.btnConfirm2Exec.addEventListener("click", async () => {
     const scope = pendingScope;
     pendingScope = null;
@@ -450,7 +504,7 @@ export function mount(root) {
         notifyShazamHistoryChanged();
       }
       appendLog(t("page.config.log.data", { msg }));
-      await Promise.all([refreshStatus(), loadDataStats(), loadShazamSettings()]);
+      await Promise.all([refreshStatus(), loadDataStats()]);
       if (destroyed) return;
       setStatus(el.dataStatus, "ok", msg);
     } catch (err) {
@@ -480,7 +534,7 @@ export function mount(root) {
     });
   }
 
-  loadShazamSettings();
+  loadAppSettings();
   loadConfig();
   loadDataStats();
 

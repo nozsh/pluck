@@ -678,10 +678,12 @@ few = "{count} трека"
 many = "{count} треков"
 other = "{count} треков"
 
+[page.config.app]
+title = "Настройки приложения"
+err_load = "Не удалось загрузить настройки приложения: {err}"
+err_save = "Не удалось сохранить настройки приложения: {err}"
+
 [page.config.shazam]
-title = "SHAZAM"
 use_proxy_label = "Использовать прокси из init.conf для Shazam"
-use_proxy_desc = "Применяется только к запросам в API Shazam."
-proxy_empty_hint = "Список proxy.list в init.conf пуст - добавьте адрес прокси ниже, чтобы опция работала."
-err_load = "Не удалось загрузить настройки Shazam: {err}"
-err_save = "Не удалось сохранить настройки Shazam: {err}"
+use_proxy_desc = "Отправлять запросы распознавания музыки через proxy.list из init.conf."
+proxy_empty_hint = "В init.conf список proxy.list пуст — запросы Shazam будут идти напрямую."

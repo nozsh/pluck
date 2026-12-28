@@ -1,16 +1,47 @@
-// работа с пользовательским config/init.conf и папкой data/ Lampac:
-// валидация и атомарная запись конфига, подсчет занятого места и очистка кеша и базы
+// работа с config/app.json, пользовательским config/init.conf и папкой data/ Lampac:
+// настройки приложения, валидация и атомарная запись конфигов, статистика и очистка кеша и базы
 
-use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::i18n;
 
 // встроенный шаблон init.conf, который копируется в config/ при первом запуске
 const DEFAULT_INIT_CONF: &str = include_str!("../../configs/init.conf.default");
+
+// сериализует конкурентные read-modify-write обновления config/app.json
+static APP_SETTINGS_LOCK: Mutex<()> = Mutex::new(());
+
+// при неверном типе значения или null возвращает Default только для этого поля, не ломая остальные настройки
+fn deserialize_or_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned + Default,
+{
+    let val = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(val).unwrap_or_default())
+}
+
+/// секция настроек Shazam в config/app.json
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShazamAppSettings {
+    #[serde(default, deserialize_with = "deserialize_or_default")]
+    pub use_proxy: bool,
+}
+
+/// общие настройки приложения Pluck, хранящиеся в config/app.json
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppSettings {
+    #[serde(default, deserialize_with = "deserialize_or_default")]
+    pub shazam: ShazamAppSettings,
+}
 
 /// статистика по одной папке data/ (cache или database)
 #[derive(Debug, Clone, Serialize)]
@@ -31,6 +62,58 @@ pub struct DataStats {
     pub database: DataBucketInfo,
     pub other_bytes: u64,
     pub other_files: u64,
+}
+
+/// путь к файлу настроек приложения config/app.json рядом с бинарником
+pub fn app_settings_path() -> Result<PathBuf, String> {
+    Ok(crate::runtime::config_dir()?.join("app.json"))
+}
+
+/// безопасно читает config/app.json: при отсутствии файла, пустом содержимом или битом JSON возвращает дефолты
+pub fn load_app_settings() -> AppSettings {
+    let Ok(path) = app_settings_path() else {
+        return AppSettings::default();
+    };
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return AppSettings::default();
+    };
+    if raw.trim().is_empty() {
+        return AppSettings::default();
+    }
+    serde_json::from_str::<AppSettings>(&raw).unwrap_or_default()
+}
+
+// рекурсивно накладывает JSON-патч на текущий объект настроек
+fn merge_json_patch(target: &mut serde_json::Value, patch: serde_json::Value) {
+    match (target, patch) {
+        (serde_json::Value::Object(t_map), serde_json::Value::Object(p_map)) => {
+            for (k, v) in p_map {
+                merge_json_patch(t_map.entry(k).or_insert(serde_json::Value::Null), v);
+            }
+        }
+        (slot, value) => {
+            *slot = value;
+        }
+    }
+}
+
+/// частично обновляет config/app.json, отсекая неизвестные поля и приводя схему к актуальному AppSettings
+pub fn update_app_settings(patch: serde_json::Value) -> Result<AppSettings, String> {
+    let _guard = APP_SETTINGS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+    let current = load_app_settings();
+    let mut merged = serde_json::to_value(&current).unwrap_or_else(|_| serde_json::json!({}));
+    if patch.is_object() {
+        merge_json_patch(&mut merged, patch);
+    }
+
+    let next: AppSettings = serde_json::from_value(merged).unwrap_or_default();
+    let mut content = serde_json::to_string_pretty(&next).map_err(|e| e.to_string())?;
+    content.push('\n');
+
+    let target = app_settings_path()?;
+    atomic_write_via_tmp(&target, &content)?;
+    Ok(next)
 }
 
 /// путь к пользовательскому файлу config/init.conf рядом с бинарником
@@ -158,7 +241,11 @@ fn atomic_write_via_tmp(target: &Path, content: &str) -> Result<(), String> {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let pid = std::process::id();
-    let os_tmp = std::env::temp_dir().join(format!("lampac-init-{pid}-{stamp}.tmp"));
+    let file_name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("config");
+    let os_tmp = std::env::temp_dir().join(format!("pluck-{file_name}-{pid}-{stamp}.tmp"));
 
     let write_res = (|| -> Result<(), String> {
         let mut f = fs::File::create(&os_tmp).map_err(|e| {
@@ -184,7 +271,7 @@ fn atomic_write_via_tmp(target: &Path, content: &str) -> Result<(), String> {
         Ok(()) => Ok(()),
         Err(err) if is_cross_device(&err) => {
             let parent = target.parent().unwrap_or_else(|| Path::new("."));
-            let same_fs_tmp = parent.join(format!(".init.conf.{pid}.{stamp}.tmp"));
+            let same_fs_tmp = parent.join(format!(".{file_name}.{pid}.{stamp}.tmp"));
 
             let res = (|| -> Result<(), String> {
                 fs::copy(&os_tmp, &same_fs_tmp)

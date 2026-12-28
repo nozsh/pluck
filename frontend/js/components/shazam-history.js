@@ -124,10 +124,10 @@ export function initShazamHistory() {
     footActionsEl.replaceChildren(clearBtn);
   }
 
-  // запрашивает число треков и размер data/shazam.db через shazam_get_settings
+  // запрашивает число треков и размер data/shazam.db через shazam_get_stats
   async function loadStats() {
     try {
-      const s = await invoke("shazam_get_settings");
+      const s = await invoke("shazam_get_stats");
       dbTrackCount = Number(s?.track_count || 0);
       dbSizeBytes = Number(s?.db_size_bytes || 0);
       renderFooter();

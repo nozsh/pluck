@@ -637,6 +637,18 @@ async fn get_person_details(
     tmdb_state.fetch_person_details(id).await
 }
 
+/// читает общие настройки приложения из config/app.json (при отсутствии файла возвращает дефолты)
+#[tauri::command]
+fn get_app_settings() -> config::AppSettings {
+    config::load_app_settings()
+}
+
+/// частично обновляет настройки приложения в config/app.json (config.js)
+#[tauri::command]
+fn update_app_settings(patch: serde_json::Value) -> Result<config::AppSettings, String> {
+    config::update_app_settings(patch)
+}
+
 /// читает пользовательский config/init.conf, создавая его из шаблона при первом запуске (config.js)
 #[tauri::command]
 fn get_init_conf() -> Result<String, String> {
@@ -796,6 +808,8 @@ pub fn run() {
             return_to_watching,
             search_tmdb,
             get_person_details,
+            get_app_settings,
+            update_app_settings,
             get_init_conf,
             save_init_conf,
             get_data_stats,
@@ -813,8 +827,7 @@ pub fn run() {
             shazam::shazam_list_tracks,
             shazam::shazam_delete_track,
             shazam::shazam_clear_history,
-            shazam::shazam_get_settings,
-            shazam::shazam_set_settings,
+            shazam::shazam_get_stats,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

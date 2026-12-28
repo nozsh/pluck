@@ -16,7 +16,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::{config, i18n};
 use audio::{AudioCapture, AudioError};
 use client::ShazamApiResult;
-use db::{ShazamTrack, ShazamTrackPage};
+use db::{ShazamDbStats, ShazamTrack, ShazamTrackPage};
 
 // ступени захвата аудио вперед от стартового таймкода (в секундах)
 const CAPTURE_STEPS_SECS: &[f64] = &[3.0, 7.0, 12.0];
@@ -41,15 +41,6 @@ pub enum ShazamRecognizeResult {
     },
     NoMatch,
     Cancelled,
-}
-
-/// настройки и статистика хранилища Shazam для страницы config.js
-#[derive(Debug, Clone, Serialize)]
-pub struct ShazamSettings {
-    pub use_proxy: bool,
-    pub has_init_conf_proxies: bool,
-    pub track_count: u64,
-    pub db_size_bytes: u64,
 }
 
 // активная задача распознавания с поколением, чтобы старый вызов не затер новый токен отмены
@@ -152,9 +143,9 @@ pub async fn shazam_recognize(
         id: task_id,
     };
 
-    let use_proxy = tokio::task::spawn_blocking(db::get_use_proxy)
+    let use_proxy = tokio::task::spawn_blocking(|| config::load_app_settings().shazam.use_proxy)
         .await
-        .map_err(|e| e.to_string())??;
+        .map_err(|e| e.to_string())?;
     let proxy_list = if use_proxy {
         tokio::task::spawn_blocking(config::read_proxy_list)
             .await
@@ -289,38 +280,10 @@ pub async fn shazam_clear_history() -> Result<u64, String> {
         .map_err(|e| e.to_string())?
 }
 
-/// возвращает настройки Shazam, наличие прокси в init.conf и статистику shazam.db
+/// возвращает число треков и размер файла data/shazam.db для футера истории
 #[tauri::command]
-pub async fn shazam_get_settings() -> Result<ShazamSettings, String> {
-    tokio::task::spawn_blocking(|| {
-        let use_proxy = db::get_use_proxy()?;
-        let stats = db::get_stats()?;
-        let has_init_conf_proxies = !config::read_proxy_list().is_empty();
-        Ok(ShazamSettings {
-            use_proxy,
-            has_init_conf_proxies,
-            track_count: stats.track_count,
-            db_size_bytes: stats.db_size_bytes,
-        })
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// обновляет флаг использования прокси из init.conf для запросов к API Shazam
-#[tauri::command]
-pub async fn shazam_set_settings(use_proxy: bool) -> Result<ShazamSettings, String> {
-    tokio::task::spawn_blocking(move || {
-        db::set_use_proxy(use_proxy)?;
-        let stats = db::get_stats()?;
-        let has_init_conf_proxies = !config::read_proxy_list().is_empty();
-        Ok(ShazamSettings {
-            use_proxy,
-            has_init_conf_proxies,
-            track_count: stats.track_count,
-            db_size_bytes: stats.db_size_bytes,
-        })
-    })
-    .await
-    .map_err(|e| e.to_string())?
+pub async fn shazam_get_stats() -> Result<ShazamDbStats, String> {
+    tokio::task::spawn_blocking(db::get_stats)
+        .await
+        .map_err(|e| e.to_string())?
 }

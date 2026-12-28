@@ -1,4 +1,4 @@
-<!-- шаблон страницы CONFIG: редактор config/init.conf и управление data/ (config.js) -->
+<!-- шаблон страницы CONFIG: настройки приложения (config/app.json), редактор config/init.conf и управление data/ (config.js) -->
 <section class="config-page" data-page="config">
   <header class="config-page__bar bp-tabs bp-px-5 bp-py-2" data-section="page-header">
     <div class="bp-cluster bp-gap-3">
@@ -21,17 +21,18 @@
   </header>
 
   <div class="bp-p-5 bp-stack">
-    <!-- настройки Shazam: opt-in использование прокси из init.conf -->
-    <section class="bp-panel" data-section="shazam-settings">
+    <!-- общие настройки приложения: любой контрол с data-setting="section.key" автоматически сохраняется в config/app.json -->
+    <section id="app-settings-panel" class="bp-panel" data-section="app-settings">
       <header class="bp-panel-head">
-        <h2 class="bp-panel-title bp-m-0" style="font-size: 0.78rem" data-i18n="page.config.shazam.title"></h2>
+        <h2 class="bp-panel-title bp-m-0" style="font-size: 0.78rem" data-i18n="page.config.app.title"></h2>
+        <span class="bp-meta">config/app.json</span>
       </header>
 
       <div class="bp-panel-body bp-stack bp-gap-2">
-        <div id="shazam-status" class="bp-callout" data-status="idle" hidden></div>
+        <div id="app-settings-status" class="bp-callout" data-status="idle" hidden></div>
 
         <label class="shazam-config-check">
-          <input id="shazam-use-proxy" class="bp-switch" type="checkbox" role="switch" />
+          <input id="shazam-use-proxy" class="bp-switch" type="checkbox" role="switch" data-setting="shazam.use_proxy" />
           <span class="bp-strong" data-i18n="page.config.shazam.use_proxy_label"></span>
         </label>
         <p class="bp-muted bp-m-0" data-i18n="page.config.shazam.use_proxy_desc"></p>

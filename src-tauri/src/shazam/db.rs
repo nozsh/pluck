@@ -1,5 +1,5 @@
-// SQLite-хранилище истории распознанных треков и настроек Shazam:
-// файл shazam.db лежит в корневом каталоге данных Pluck строго вне data/ Lampac
+// SQLite-хранилище истории распознанных треков Shazam:
+// файл data/shazam.db лежит в каталоге data/ вне data/database и data/cache Lampac
 
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -9,8 +9,6 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::{i18n, runtime};
-
-const META_USE_PROXY: &str = "use_proxy";
 
 /// запись распознанного трека из таблицы shazam_tracks
 #[derive(Debug, Clone, Serialize)]
@@ -46,8 +44,8 @@ pub struct ShazamTrackPage {
     pub total: u64,
 }
 
-/// статистика хранилища shazam.db
-#[derive(Debug, Clone)]
+/// статистика хранилища shazam.db для футера поповера истории
+#[derive(Debug, Clone, Serialize)]
 pub struct ShazamDbStats {
     pub track_count: u64,
     pub db_size_bytes: u64,
@@ -94,10 +92,7 @@ fn open_conn() -> Result<Connection, String> {
          );
          CREATE INDEX IF NOT EXISTS idx_shazam_tracks_recent
              ON shazam_tracks (recognized_at DESC);
-         CREATE TABLE IF NOT EXISTS shazam_meta (
-             key TEXT PRIMARY KEY,
-             value TEXT NOT NULL
-         );",
+         DROP TABLE IF EXISTS shazam_meta;",
     )
     .map_err(|e| i18n::tf("backend.shazam.err_db_init", &[("err", &e)]))?;
 
@@ -288,33 +283,6 @@ pub fn clear_history() -> Result<u64, String> {
     // сжимаем файл БД и усекаем WAL, чтобы размер на диске обновился сразу
     let _ = conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
     Ok(deleted as u64)
-}
-
-/// читает флаг использования прокси для Shazam (по умолчанию false)
-pub fn get_use_proxy() -> Result<bool, String> {
-    let conn = open_conn()?;
-    let val: Option<String> = conn
-        .query_row(
-            "SELECT value FROM shazam_meta WHERE key = ?1",
-            params![META_USE_PROXY],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(|e| i18n::tf("backend.shazam.err_db_read", &[("err", &e)]))?;
-    Ok(matches!(val.as_deref(), Some("true" | "1")))
-}
-
-/// сохраняет флаг использования прокси из init.conf для запросов к Shazam
-pub fn set_use_proxy(use_proxy: bool) -> Result<(), String> {
-    let conn = open_conn()?;
-    let raw = if use_proxy { "true" } else { "false" };
-    conn.execute(
-        "INSERT INTO shazam_meta (key, value) VALUES (?1, ?2)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        params![META_USE_PROXY, raw],
-    )
-    .map_err(|e| i18n::tf("backend.shazam.err_db_write", &[("err", &e)]))?;
-    Ok(())
 }
 
 /// возвращает число треков и суммарный размер файлов shazam.db (включая WAL) на диске
