@@ -762,6 +762,10 @@ pub fn run() {
 
             // чистим оставшиеся после прошлого самообновления .old/.new файлы рядом с бинарником
             updater::cleanup_old_binary();
+            // создаем config/init.conf из шаблона при первом запуске, даже если Lampac еще не установлен
+            if let Err(err) = config::ensure_user_init_conf() {
+                eprintln!("[config] {err}");
+            }
             // автостарт Lampac возможен только когда в state.json есть обе установленные версии
             if let Ok(rs) = runtime::load_state() {
                 if rs.dotnet.current.is_some() && rs.lampac.current.is_some() {
