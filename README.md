@@ -17,6 +17,8 @@ Pluck обеспечивает интеграцию с локальным backen
 
 Построен на [Rust](https://rust-lang.org/) + [Tauri v2](https://v2.tauri.app/).
 
+![Pluck Hero Banner](https://nzsh-cdn-like.pages.dev/img/hub/pluck/pluck-hero-banner.webp)
+
 ## Главные возможности
 
 - Обновление Lampac и самого приложения в один клик.
